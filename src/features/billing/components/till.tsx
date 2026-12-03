@@ -1,0 +1,704 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { checkoutAction } from "@/features/billing/actions";
+import { computeBill, settle, validQuantity, type BillDiscount, type PayLine } from "@/features/billing/calc";
+import type { SaleSummary } from "@/features/billing/checkout";
+import type { TillCategory, TillItem } from "@/features/billing/catalog";
+import { d, formatQty, formatRs, type Decimal } from "@/lib/calculations/money";
+import type { RoundingRule } from "@/lib/calculations/money";
+
+type Line = { id: string; item: TillItem; quantity: string; openPrice: string | null };
+type Saved = { lines: { itemKey: string; quantity: string; openPrice: string | null }[]; discount: BillDiscount; key: string; paying: boolean };
+type Config = { taxPercent: number; rounding: RoundingRule; cashierMaxDiscountPercent: number; canDiscount: boolean; canOverrideDiscount: boolean; taxLabel: string };
+
+const METHODS: { key: PayLine["method"]; label: string }[] = [
+  { key: "CASH", label: "Cash" },
+  { key: "MOBILE_WALLET", label: "JazzCash / Easypaisa" },
+  { key: "BANK_TRANSFER", label: "Bank transfer" },
+  { key: "CARD", label: "Card" },
+  { key: "OTHER", label: "Other" },
+];
+const uuid = () => crypto.randomUUID();
+/** User typing can be "1." or "." — treat anything not yet a number as 0 instead of throwing. */
+const num = (v: string | null | undefined) => (v && /^\d+(\.\d+)?$/.test(v) ? v : "0");
+
+export function Till({ items, categories, config, storageKey }: { items: TillItem[]; categories: TillCategory[]; config: Config; storageKey: string }) {
+  const router = useRouter();
+  const byKey = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
+  const byBarcode = useMemo(() => {
+    const m = new Map<string, TillItem>();
+    for (const i of items) {
+      for (const b of i.barcodes) m.set(b, i);
+      m.set(i.code.toUpperCase(), m.get(i.code.toUpperCase()) ?? i);
+    }
+    return m;
+  }, [items]);
+
+  const [lines, setLines] = useState<Line[]>([]);
+  const [discount, setDiscount] = useState<BillDiscount>(null);
+  const [billKey, setBillKey] = useState<string>(() => uuid());
+  const [query, setQuery] = useState("");
+  const [cat, setCat] = useState<string>("all");
+  const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ item: TillItem; lineId?: string; quantity: string; openPrice: string } | null>(null);
+  const [modal, setModal] = useState<"discount" | "pay" | null>(null);
+  const [mobileCart, setMobileCart] = useState(false);
+  const [done, setDone] = useState<SaleSummary | null>(null);
+  const [online, setOnline] = useState(true);
+  const [restored, setRestored] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // ── Restore an unfinished bill after refresh / crash ──
+  // Browser storage exists only after hydration, so restoring has to happen in an effect.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const s = JSON.parse(raw) as Saved;
+        const restoredLines = s.lines.flatMap((l) => {
+          const item = byKey.get(l.itemKey);
+          return item ? [{ id: uuid(), item, quantity: l.quantity, openPrice: l.openPrice }] : [];
+        });
+        if (restoredLines.length) {
+          setLines(restoredLines);
+          setDiscount(s.discount);
+          setBillKey(s.key);
+          if (s.paying) setNotice({ tone: "info", text: "This bill was being saved when the page closed. Press Pay again — it will not be saved twice." });
+          else setNotice({ tone: "info", text: "Unfinished bill restored." });
+        }
+      }
+    } catch {
+      /* storage unavailable: start empty */
+    }
+    setRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const persist = useCallback(
+    (paying: boolean) => {
+      if (!restored) return;
+      try {
+        if (lines.length === 0) localStorage.removeItem(storageKey);
+        else localStorage.setItem(storageKey, JSON.stringify({ lines: lines.map((l) => ({ itemKey: l.item.key, quantity: l.quantity, openPrice: l.openPrice })), discount, key: billKey, paying } satisfies Saved));
+      } catch {
+        /* ignore */
+      }
+    },
+    [lines, discount, billKey, storageKey, restored],
+  );
+  useEffect(() => persist(false), [persist]);
+
+  // ── Connection status and leave-page warning ──
+  useEffect(() => {
+    const on = () => setOnline(navigator.onLine);
+    on();
+    window.addEventListener("online", on);
+    window.addEventListener("offline", on);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", on);
+    };
+  }, []);
+  useEffect(() => {
+    if (lines.length === 0) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [lines.length]);
+
+  // Any change to the bill after a failed save gets a fresh key (it is a different bill now).
+  const changeBill = (fn: () => void) => {
+    fn();
+    setBillKey(uuid());
+  };
+
+  // Lines always use the latest catalogue (prices refreshed by "↻" or after a refused sale).
+  const live = useMemo(() => lines.map((l) => ({ ...l, item: byKey.get(l.item.key) ?? l.item, gone: !byKey.has(l.item.key) })), [lines, byKey]);
+  const goneCount = live.filter((l) => l.gone).length;
+
+  // ── Totals (display; the server recomputes) ──
+  const totals = useMemo(
+    () => computeBill(live.map((l) => ({ quantity: l.quantity, unitPrice: l.gone ? "0" : (l.item.price ?? l.openPrice ?? "0") })), discount, { taxPercent: config.taxPercent, rounding: config.rounding }),
+    [live, discount, config],
+  );
+  const itemCount = lines.length;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((i) => {
+      if (cat === "fav" && !i.favorite) return false;
+      if (cat !== "all" && cat !== "fav" && i.categoryId !== cat) return false;
+      if (!q) return true;
+      return i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q) || (i.nameUr ?? "").includes(q) || i.barcodes.includes(q);
+    });
+  }, [items, query, cat]);
+
+  // ── Adding items ──
+  const addItem = (item: TillItem) => {
+    setNotice(null);
+    if (item.allowDecimal || item.price === null) {
+      setEditing({ item, quantity: item.allowDecimal ? "" : "1", openPrice: "" });
+      return;
+    }
+    changeBill(() =>
+      setLines((ls) => {
+        const same = ls.find((l) => l.item.key === item.key);
+        if (same) return ls.map((l) => (l === same ? { ...l, quantity: d(l.quantity).plus(1).toFixed(3) } : l));
+        return [...ls, { id: uuid(), item, quantity: "1.000", openPrice: null }];
+      }),
+    );
+  };
+
+  const findByCode = (raw: string) => byBarcode.get(raw.trim()) ?? byBarcode.get(raw.trim().toUpperCase());
+
+  const onSearchEnter = () => {
+    const q = query.trim();
+    if (!q) return;
+    const hit = findByCode(q);
+    if (hit) {
+      addItem(hit);
+      setQuery("");
+      return;
+    }
+    if (filtered.length === 1) {
+      addItem(filtered[0]);
+      setQuery("");
+      return;
+    }
+    setNotice({ tone: "error", text: /^\d{6,}$/.test(q) ? `Unknown barcode ${q}. Check the product in Admin → Products.` : `No single match for “${q}”. Tap the item below.` });
+  };
+
+  // Barcode scanners type very fast and end with Enter. Catch scans even when the search box is not focused.
+  useEffect(() => {
+    let buf = "";
+    let last = 0;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, select, [role=dialog]")) return;
+      const now = Date.now();
+      if (now - last > 60) buf = "";
+      last = now;
+      if (e.key === "Enter" && buf.length >= 4) {
+        const hit = findByCode(buf);
+        if (hit) addItem(hit);
+        else setNotice({ tone: "error", text: `Unknown barcode ${buf}.` });
+        buf = "";
+        e.preventDefault();
+      } else if (e.key.length === 1) buf += e.key;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Keyboard shortcuts (desktop): F2 search, F4 discount, F9 pay, Esc close.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F2") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key === "F4" && lines.length && config.canDiscount) {
+        e.preventDefault();
+        setModal("discount");
+      } else if (e.key === "F9" && lines.length && !goneCount) {
+        e.preventDefault();
+        setModal("pay");
+      } else if (e.key === "Escape") {
+        setModal(null);
+        setEditing(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lines.length, config.canDiscount, goneCount]);
+
+
+  const newBill = () => {
+    setLines([]);
+    setDiscount(null);
+    setBillKey(uuid());
+    setDone(null);
+    setNotice(null);
+    setModal(null);
+    setMobileCart(false);
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {}
+    setTimeout(() => searchRef.current?.focus(), 50);
+  };
+
+  if (done) return <DoneScreen sale={done} onNew={newBill} />;
+
+  return (
+    <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_400px]">
+      {/* ── Products ── */}
+      <section className="flex min-h-0 flex-col" aria-label="Products">
+        <div className="space-y-2 border-b border-line bg-white p-3">
+          <div className="flex gap-2">
+            <label className="relative flex-1">
+              <span className="sr-only">Search or scan</span>
+              <svg aria-hidden viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                ref={searchRef}
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    onSearchEnter();
+                  }
+                }}
+                placeholder="Search name / code, or scan barcode (F2)"
+                className="h-12 w-full rounded-xl border border-line bg-offwhite ps-10 pe-3 text-base outline-none focus:border-navy-700 focus:bg-white"
+                inputMode="search"
+                autoComplete="off"
+              />
+            </label>
+            <button type="button" onClick={() => router.refresh()} title="Reload products and prices" className="grid h-12 w-12 place-items-center rounded-xl border border-line bg-white text-navy-900 hover:bg-navy-100" aria-label="Reload products and prices">
+              ↻
+            </button>
+          </div>
+          <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Categories">
+            {[{ id: "all", name: "All" }, { id: "fav", name: "★ Favourites" }, ...categories].map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                aria-selected={cat === c.id}
+                onClick={() => setCat(c.id)}
+                className="h-9 shrink-0 rounded-full border border-line bg-white px-4 text-sm font-semibold whitespace-nowrap text-ink aria-selected:border-navy-900 aria-selected:bg-navy-900 aria-selected:text-white"
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          {notice && (
+            <p role={notice.tone === "error" ? "alert" : "status"} className={`rounded-lg px-3 py-2 text-sm font-medium ${notice.tone === "error" ? "bg-red-50 text-red-800" : "bg-sky-50 text-sky-900"}`}>
+              {notice.text}
+            </p>
+          )}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-28 lg:pb-3">
+          {items.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-line bg-white p-6 text-center text-sm text-muted">No products on sale at this branch yet. Add products in Admin → Products.</p>
+          ) : filtered.length === 0 ? (
+            <p className="p-6 text-center text-sm text-muted">Nothing matches.</p>
+          ) : (
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+              {filtered.map((i) => (
+                <li key={i.key}>
+                  <button
+                    type="button"
+                    onClick={() => addItem(i)}
+                    className="flex h-full min-h-24 w-full flex-col justify-between rounded-xl border border-line bg-white p-3 text-start shadow-sm transition hover:border-navy-700 active:scale-[0.98]"
+                  >
+                    <span>
+                      <span className="line-clamp-2 font-semibold leading-snug text-navy-900">{i.name}</span>
+                      {i.nameUr && <span className="mt-0.5 block truncate text-xs text-muted" dir="rtl" lang="ur">{i.nameUr}</span>}
+                    </span>
+                    <span className="mt-2 flex items-end justify-between gap-1">
+                      <span className="font-bold text-brand-red tabular-nums">{i.price ? formatRs(i.price) : "Enter price"}</span>
+                      <span className="text-xs text-muted">/{i.unitLabel}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      {/* ── Bill (desktop panel / mobile sheet) ── */}
+      <section
+        aria-label="Current bill"
+        className={`${mobileCart ? "fixed inset-0 z-40 flex" : "hidden"} flex-col bg-white lg:static lg:z-auto lg:flex lg:min-h-0 lg:border-s lg:border-line`}
+      >
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <h2 className="font-bold text-navy-900">Bill · {itemCount} item(s)</h2>
+          <div className="flex items-center gap-2">
+            {lines.length > 0 && (
+              <button type="button" onClick={() => confirm("Clear this bill?") && newBill()} className="text-sm font-semibold text-brand-red hover:underline">
+                Clear
+              </button>
+            )}
+            <button type="button" onClick={() => setMobileCart(false)} className="rounded-lg px-3 py-1.5 text-sm font-semibold hover:bg-navy-100 lg:hidden">
+              Close
+            </button>
+          </div>
+        </div>
+        <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
+          {lines.length === 0 && <li className="p-6 text-center text-sm text-muted">Scan or tap a product to start.</li>}
+          {live.map((l, idx) => (
+            <li key={l.id} className={`flex items-start gap-2 px-4 py-3 ${l.gone ? "bg-red-50" : ""}`}>
+              <button
+                type="button"
+                className="min-w-0 flex-1 text-start"
+                onClick={() => setEditing({ item: l.item, lineId: l.id, quantity: formatQty(l.quantity), openPrice: l.openPrice ?? "" })}
+                aria-label={`Edit ${l.item.name}`}
+              >
+                <span className="block truncate font-semibold text-ink">{l.item.name}</span>
+                {l.gone && <span className="block text-xs font-semibold text-brand-red">No longer on sale — remove it</span>}
+                <span className="text-sm text-muted tabular-nums">
+                  {formatQty(l.quantity)} {l.item.unitLabel} × {formatRs(l.item.price ?? l.openPrice ?? "0")}
+                </span>
+              </button>
+              <span className="font-bold tabular-nums">{formatRs(totals.lineTotals[idx])}</span>
+              <button type="button" aria-label={`Remove ${l.item.name}`} onClick={() => changeBill(() => setLines((ls) => ls.filter((x) => x.id !== l.id)))} className="grid size-8 place-items-center rounded-full text-muted hover:bg-red-50 hover:text-brand-red">
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="space-y-1 border-t border-line bg-offwhite px-4 py-3 text-sm">
+          <Row label="Subtotal" value={totals.subtotal} />
+          {totals.discount.greaterThan(0) && <Row label="Discount" value={totals.discount.negated()} />}
+          {totals.tax.greaterThan(0) && <Row label={`${config.taxLabel} ${config.taxPercent}%`} value={totals.tax} />}
+          {!totals.rounding.isZero() && <Row label="Rounding" value={totals.rounding} />}
+          <div className="flex items-baseline justify-between pt-1">
+            <span className="text-base font-bold text-navy-900">Total</span>
+            <span className="text-3xl font-extrabold text-navy-900 tabular-nums">{formatRs(totals.grandTotal)}</span>
+          </div>
+        </div>
+        <div className="grid grid-cols-[auto_1fr] gap-2 border-t border-line p-3">
+          <button
+            type="button"
+            disabled={!lines.length || !config.canDiscount}
+            onClick={() => setModal("discount")}
+            className="h-14 rounded-xl border border-line px-4 font-semibold text-navy-900 hover:bg-navy-100 disabled:opacity-40"
+            title={config.canDiscount ? "Discount (F4)" : "Discounts are not allowed for your account"}
+          >
+            Discount
+          </button>
+          <button type="button" disabled={!lines.length || goneCount > 0} onClick={() => setModal("pay")} className="h-14 rounded-xl bg-brand-red text-lg font-extrabold text-white shadow-lg shadow-brand-red/25 hover:bg-brand-red-dark disabled:opacity-40">
+            Pay {lines.length ? formatRs(totals.grandTotal) : ""} <span className="hidden text-sm font-semibold opacity-75 lg:inline">(F9)</span>
+          </button>
+        </div>
+      </section>
+
+      {/* ── Mobile bottom bar ── */}
+      {!mobileCart && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white p-3 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)] lg:hidden">
+          <button type="button" onClick={() => setMobileCart(true)} className="flex h-14 w-full items-center justify-between rounded-xl bg-navy-900 px-4 font-bold text-white">
+            <span>{itemCount} item(s)</span>
+            <span className="text-lg tabular-nums">{formatRs(totals.grandTotal)} →</span>
+          </button>
+        </div>
+      )}
+
+      {!online && (
+        <div role="alert" className="fixed inset-x-0 top-0 z-50 bg-amber-500 px-4 py-2 text-center text-sm font-bold text-black">
+          No internet connection. You can keep adding items, but bills cannot be saved until the connection is back.
+        </div>
+      )}
+
+      {editing && (
+        <QtyDialog
+          editing={editing}
+          onClose={() => setEditing(null)}
+          onSave={(quantity, openPrice) => {
+            const { item, lineId } = editing;
+            changeBill(() =>
+              setLines((ls) => (lineId ? ls.map((l) => (l.id === lineId ? { ...l, quantity, openPrice } : l)) : [...ls, { id: uuid(), item, quantity, openPrice }])),
+            );
+            setEditing(null);
+            searchRef.current?.focus();
+          }}
+        />
+      )}
+      {modal === "discount" && (
+        <DiscountDialog
+          subtotal={totals.subtotal}
+          current={discount}
+          limit={config.canOverrideDiscount ? 100 : config.cashierMaxDiscountPercent}
+          onClose={() => setModal(null)}
+          onSave={(dsc) => {
+            changeBill(() => setDiscount(dsc));
+            setModal(null);
+          }}
+        />
+      )}
+      {modal === "pay" && (
+        <PayDialog
+          total={totals.grandTotal}
+          online={online}
+          onClose={() => setModal(null)}
+          onConfirm={async (payments) => {
+            persist(true);
+            const res = await checkoutAction({
+              idempotencyKey: billKey,
+              lines: live.map((l) => ({ productId: l.item.productId, variantId: l.item.variantId, quantity: l.quantity, openPrice: l.item.price === null ? l.openPrice : null })),
+              discount,
+              payments,
+              expectedTotal: totals.grandTotal.toFixed(2),
+            });
+            if (res.ok) {
+              try {
+                localStorage.removeItem(storageKey);
+              } catch {}
+              setDone(res.sale);
+              return null;
+            }
+            persist(false);
+            if (res.pricesChanged) router.refresh();
+            return res.error;
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: Decimal }) {
+  return (
+    <div className="flex justify-between text-muted">
+      <span>{label}</span>
+      <span className="tabular-nums">{formatRs(value)}</span>
+    </div>
+  );
+}
+
+function Dialog({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/50 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-bold text-navy-900">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full hover:bg-navy-100">
+            ✕
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const keypad = ["7", "8", "9", "4", "5", "6", "1", "2", "3", ".", "0", "⌫"];
+
+function Keypad({ onKey }: { onKey: (k: string) => void }) {
+  return (
+    <div className="mt-3 grid grid-cols-3 gap-2">
+      {keypad.map((k) => (
+        <button key={k} type="button" onClick={() => onKey(k)} className="h-14 rounded-xl border border-line bg-offwhite text-xl font-bold text-navy-900 active:bg-navy-100">
+          {k}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function QtyDialog({ editing, onClose, onSave }: { editing: { item: TillItem; lineId?: string; quantity: string; openPrice: string }; onClose: () => void; onSave: (q: string, openPrice: string | null) => void }) {
+  const { item } = editing;
+  const [q, setQ] = useState(editing.quantity);
+  const [price, setPrice] = useState(editing.openPrice);
+  const [field, setField] = useState<"q" | "p">(item.price === null && editing.quantity ? "p" : "q");
+  const [error, setError] = useState("");
+  const unitPrice = item.price ?? num(price);
+  const valid = validQuantity(q || "0", item.allowDecimal);
+  const amount = valid ? d(valid).times(unitPrice) : null;
+  const press = (k: string) => {
+    const set = field === "q" ? setQ : setPrice;
+    set((v) => (k === "⌫" ? v.slice(0, -1) : k === "." && v.includes(".") ? v : (v + k).slice(0, 10)));
+    setError("");
+  };
+  const save = () => {
+    const vq = validQuantity(q, item.allowDecimal);
+    if (!vq) return setError(item.allowDecimal ? "Enter a weight like 1.75 (max 3 decimals)." : "Enter a whole number.");
+    if (item.price === null && !(/^\d{1,9}(\.\d{1,2})?$/.test(price) && d(price).greaterThan(0))) return setError("Enter the price.");
+    onSave(vq, item.price === null ? price : null);
+  };
+  return (
+    <Dialog title={item.name} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <div className={`grid gap-3 ${item.price === null ? "grid-cols-2" : ""}`}>
+          <label className="text-sm font-semibold">
+            {item.allowDecimal ? `Weight (${item.unitLabel})` : `Quantity (${item.unitLabel})`}
+            <input
+              autoFocus
+              value={q}
+              onFocus={() => setField("q")}
+              onChange={(e) => setQ(e.target.value.replace(/[^\d.]/g, ""))}
+              inputMode="decimal"
+              className={`mt-1 h-14 w-full rounded-xl border px-4 text-2xl font-bold tabular-nums outline-none ${field === "q" ? "border-navy-900 ring-2 ring-navy-900/15" : "border-line"}`}
+            />
+          </label>
+          {item.price === null && (
+            <label className="text-sm font-semibold">
+              Price per {item.unitLabel} (Rs)
+              <input
+                value={price}
+                onFocus={() => setField("p")}
+                onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ""))}
+                inputMode="decimal"
+                className={`mt-1 h-14 w-full rounded-xl border px-4 text-2xl font-bold tabular-nums outline-none ${field === "p" ? "border-navy-900 ring-2 ring-navy-900/15" : "border-line"}`}
+              />
+            </label>
+          )}
+        </div>
+        <p className="mt-2 text-sm text-muted">
+          {formatRs(unitPrice)} / {item.unitLabel}
+          {amount && <span className="float-end font-bold text-navy-900">= {formatRs(amount)}</span>}
+        </p>
+        {error && <p role="alert" className="mt-2 text-sm font-semibold text-brand-red">{error}</p>}
+        <Keypad onKey={press} />
+        <button type="submit" className="mt-3 h-14 w-full rounded-xl bg-navy-900 text-lg font-bold text-white">
+          {editing.lineId ? "Update" : "Add to bill"}
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+
+function DiscountDialog({ subtotal, current, limit, onClose, onSave }: { subtotal: Decimal; current: BillDiscount; limit: number; onClose: () => void; onSave: (d: BillDiscount) => void }) {
+  const [type, setType] = useState<"AMOUNT" | "PERCENT">(current?.type ?? "AMOUNT");
+  const [value, setValue] = useState(current?.value ?? "");
+  const amount = type === "PERCENT" ? subtotal.times(num(value)).dividedBy(100) : d(num(value));
+  const pct = subtotal.isZero() ? d(0) : amount.times(100).dividedBy(subtotal);
+  const over = pct.greaterThan(limit);
+  return (
+    <Dialog title="Discount" onClose={onClose}>
+      <div className="grid grid-cols-2 gap-2">
+        {(["AMOUNT", "PERCENT"] as const).map((t) => (
+          <button key={t} type="button" aria-pressed={type === t} onClick={() => setType(t)} className="h-11 rounded-xl border border-line font-semibold aria-pressed:border-navy-900 aria-pressed:bg-navy-900 aria-pressed:text-white">
+            {t === "AMOUNT" ? "Rupees" : "Percent"}
+          </button>
+        ))}
+      </div>
+      <input autoFocus value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" aria-label="Discount value" className="mt-3 h-14 w-full rounded-xl border border-line px-4 text-2xl font-bold tabular-nums" />
+      <p className="mt-2 text-sm text-muted">
+        = {formatRs(amount)} ({pct.toFixed(1)}% of {formatRs(subtotal)}). Your limit: {limit}%.
+      </p>
+      {over && <p role="alert" className="mt-1 text-sm font-semibold text-brand-red">Above your limit. Ask a manager to sign in to give this discount.</p>}
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => onSave(null)} className="h-12 rounded-xl border border-line font-semibold">
+          Remove discount
+        </button>
+        <button type="button" disabled={over || !value || amount.lessThanOrEqualTo(0)} onClick={() => onSave({ type, value })} className="h-12 rounded-xl bg-navy-900 font-bold text-white disabled:opacity-40">
+          Apply
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+function PayDialog({ total, online, onClose, onConfirm }: { total: Decimal; online: boolean; onClose: () => void; onConfirm: (p: PayLine[]) => Promise<string | null> }) {
+  const [payments, setPayments] = useState<(PayLine & { reference?: string })[]>([{ method: "CASH", amount: total.toFixed(2) }]);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const paid = payments.reduce((a, p) => a.plus(num(p.amount)), d(0));
+  const due = total.minus(paid);
+  const check = settle(total, payments.map((p) => ({ ...p, amount: num(p.amount) })));
+  const setPay = (i: number, patch: Partial<PayLine & { reference?: string }>) => setPayments((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const cashIdx = payments.findIndex((p) => p.method === "CASH");
+  const quick = [total.toFixed(2), ...[500, 1000, 5000].filter((n) => d(n).greaterThan(total)).map(String)].slice(0, 4);
+
+  const confirm = () =>
+    start(async () => {
+      setError("");
+      try {
+        const err = await onConfirm(payments);
+        if (err) setError(err);
+      } catch {
+        setError("Not saved — the server could not be reached. Check the internet and press Confirm again. It will not be saved twice.");
+      }
+    });
+
+  return (
+    <Dialog title={`Payment · ${formatRs(total)}`} onClose={() => !pending && onClose()}>
+      <ul className="space-y-3">
+        {payments.map((p, i) => (
+          <li key={i} className="rounded-xl border border-line p-3">
+            <div className="flex gap-2">
+              <select value={p.method} onChange={(e) => setPay(i, { method: e.target.value as PayLine["method"] })} aria-label="Payment method" className="h-11 flex-1 rounded-lg border border-line px-2 font-semibold">
+                {METHODS.map((m) => (
+                  <option key={m.key} value={m.key}>{m.label}</option>
+                ))}
+              </select>
+              <input value={p.amount} onChange={(e) => setPay(i, { amount: e.target.value.replace(/[^\d.]/g, "") })} inputMode="decimal" aria-label="Amount" className="h-11 w-32 rounded-lg border border-line px-3 text-end text-lg font-bold tabular-nums" />
+              {payments.length > 1 && (
+                <button type="button" aria-label="Remove payment" onClick={() => setPayments((ps) => ps.filter((_, j) => j !== i))} className="grid size-11 place-items-center rounded-lg text-muted hover:bg-red-50">
+                  ✕
+                </button>
+              )}
+            </div>
+            {p.method !== "CASH" && (
+              <input value={p.reference ?? ""} onChange={(e) => setPay(i, { reference: e.target.value })} placeholder="Reference / last 4 digits (optional)" aria-label="Reference" className="mt-2 h-10 w-full rounded-lg border border-line px-3 text-sm" />
+            )}
+            {p.method === "CASH" && i === cashIdx && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {quick.map((v) => (
+                  <button key={v} type="button" onClick={() => setPay(i, { amount: payments.length > 1 ? d(v).toFixed(2) : v })} className="h-9 rounded-lg border border-line px-3 text-sm font-semibold hover:bg-navy-100">
+                    {v === total.toFixed(2) ? "Exact" : formatRs(v)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {payments.length < 4 && (
+        <button
+          type="button"
+          onClick={() => setPayments((ps) => [...ps, { method: ps.some((p) => p.method === "CASH") ? "MOBILE_WALLET" : "CASH", amount: due.greaterThan(0) ? due.toFixed(2) : "" }])}
+          className="mt-2 text-sm font-semibold text-navy-900 hover:underline"
+        >
+          + Split payment
+        </button>
+      )}
+      <div className="mt-4 rounded-xl bg-offwhite p-3 text-sm">
+        <div className="flex justify-between"><span>Received</span><span className="font-semibold tabular-nums">{formatRs(paid)}</span></div>
+        {due.greaterThan(0) ? (
+          <div className="flex justify-between text-brand-red"><span>Still due</span><span className="font-bold tabular-nums">{formatRs(due)}</span></div>
+        ) : (
+          <div className="flex justify-between text-lg"><span className="font-bold">Change</span><span className="font-extrabold tabular-nums">{formatRs(due.negated())}</span></div>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-muted">Card, bank and wallet payments are recorded as told by the customer; they are not verified electronically.</p>
+      {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{error}</p>}
+      {!check.ok && !error && <p className="mt-3 text-sm font-semibold text-brand-red">{check.reason}</p>}
+      <button type="button" disabled={!check.ok || pending || !online} onClick={confirm} className="mt-4 h-14 w-full rounded-xl bg-brand-red text-lg font-extrabold text-white disabled:opacity-40">
+        {pending ? "Saving…" : !online ? "Offline — cannot save" : "Confirm sale"}
+      </button>
+    </Dialog>
+  );
+}
+
+function DoneScreen({ sale, onNew }: { sale: SaleSummary; onNew: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "F9") onNew();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onNew]);
+  return (
+    <div className="grid flex-1 place-items-center p-6">
+      <div role="status" className="w-full max-w-sm rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-[var(--shadow-card)]">
+        <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-600 text-2xl text-white">✓</span>
+        <p className="mt-3 text-lg font-bold text-navy-900">Sale saved</p>
+        <p className="font-mono text-sm text-muted">{sale.receiptNo}</p>
+        <p className="mt-4 text-sm text-muted">Total</p>
+        <p className="text-3xl font-extrabold tabular-nums">{formatRs(sale.grandTotal)}</p>
+        {d(sale.changeDue).greaterThan(0) && (
+          <p className="mt-3 rounded-xl bg-amber-50 py-3 text-xl font-extrabold text-amber-900">Change: {formatRs(sale.changeDue)}</p>
+        )}
+        <a href={`/sales/${sale.id}`} className="mt-4 block text-sm font-semibold text-navy-900 underline">View receipt</a>
+        <button type="button" autoFocus onClick={onNew} className="mt-4 h-14 w-full rounded-xl bg-navy-900 text-lg font-bold text-white">
+          New bill (Enter)
+        </button>
+      </div>
+    </div>
+  );
+}

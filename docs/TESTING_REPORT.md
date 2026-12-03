@@ -22,3 +22,39 @@ The browser checks cover:
 - No horizontal scroll at 390 px.
 
 Printing has **not** been tested on hardware yet (Phase 3).
+
+## Phase 2: core billing (3 Dec 2026)
+| Suite | Result |
+|---|---|
+| Unit: bill arithmetic (example from the brief → Rs 2,000; 1.75 kg × 800; percent discount, tax after discount, rounding; payments and change; quantity rules) | 6/6 |
+| Integration: checkout, 10 cases | 10/10 |
+| Browser (`tests/e2e/phase2.mjs`), 13 checks | 13/13 |
+| Phase 1 suites re-run | 12/12 + 11/11 |
+
+Checkout integration cases:
+- Saved once with line snapshots.
+- Same key → one sale, including 3 concurrent calls and a retry.
+- Server ignores client prices: branch override > variant > product.
+- A later price change does not alter old receipts.
+- Open-price items.
+- Cashier discount limit; manager override.
+- Short payment, card over-payment, bad quantity, other branch and unavailable item are refused.
+- A total that differs from the one shown is refused.
+- Split payment.
+- 20 concurrent checkouts → 20 distinct receipt numbers.
+
+Browser checks:
+- Admin creates products (barcode, variant, open price) and a duplicate barcode is refused.
+- Barcode scan → 1.75 kg → Rs 1,400.
+- Refresh restores the bill.
+- Cashier cannot discount.
+- **The connection drops after the server saved → the retry returns the same receipt and the DB holds exactly 1 sale.**
+- Receipt view.
+- Open price + variant.
+- A price changed mid-bill is refused, then the till refreshes.
+- Offline banner and disabled confirm.
+- Split wallet + cash.
+- Bill lists by role.
+- Phone layout.
+
+Not yet tested: thermal printing (Phase 3), shifts and refunds (Phase 4).
