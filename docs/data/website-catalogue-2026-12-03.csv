@@ -1,0 +1,37 @@
+﻿code,name,name_ur,category,unit,unit_label,price,decimal_qty,favourite,active,barcodes,category_ur
+101,Baam Fish,بام مچھلی,Fresh Fish,KG,,,yes,no,yes,,تازہ مچھلی
+102,Finger Fish,فنگرمچھلی,Fresh Fish,KG,,,yes,no,yes,,تازہ مچھلی
+103,Mori Fish,موری مچھلی,Fresh Fish,KG,,,yes,no,yes,,تازہ مچھلی
+104,Prawns (Jheenga),جھینگا مچھلی,Fresh Fish,KG,,,yes,no,yes,,تازہ مچھلی
+105,Rohu Fish,رہو مچھلی,Fresh Fish,KG,,,yes,no,yes,,تازہ مچھلی
+106,Thaila Fish,تھیلا مچھلی,Fresh Fish,KG,,,yes,no,yes,,تازہ مچھلی
+201,Marinated Baam Fish (Eel),بام مچھلی,Marinated Fish,KG,,2400,yes,no,yes,,مصالحہ لگی مچھلی
+202,Marinated Finger Fish,فنگر فش,Marinated Fish,KG,,2250,yes,no,yes,,مصالحہ لگی مچھلی
+203,Marinated Pomfret,پمفلیٹ مچھلی,Marinated Fish,KG,,4200,yes,no,yes,,مصالحہ لگی مچھلی
+204,Marinated Prawns (Jhinga),جھینگا مچھلی,Marinated Fish,KG,,3000,yes,no,yes,,مصالحہ لگی مچھلی
+205,Marinated Rohu Fish,رہو مچھلی,Marinated Fish,KG,,1000,yes,no,yes,,مصالحہ لگی مچھلی
+301,Fish Fingers,فش فنگرز,Frozen Fish & Seafood,PACKET,,,no,no,yes,,فروزن مچھلی اور سی فوڈ
+302,Frozen Fish Fillet,فروزن فش فلے,Frozen Fish & Seafood,KG,,,yes,no,yes,,فروزن مچھلی اور سی فوڈ
+303,Frozen Prawns,فروزن جھینگے,Frozen Fish & Seafood,KG,,,yes,no,yes,,فروزن مچھلی اور سی فوڈ
+401,Chicken Drumstick,ڈرم سٹک,Chicken Products,KG,,900,yes,no,yes,,چکن مصنوعات
+402,Chicken Dumchi,دمچی,Chicken Products,KG,,900,yes,no,yes,,چکن مصنوعات
+403,Chicken Keema (Mince),چکن قیمہ,Chicken Products,KG,,1000,yes,no,yes,,چکن مصنوعات
+404,Chicken Pakora,چکن پکوڑا,Chicken Products,KG,,900,yes,no,yes,,چکن مصنوعات
+405,Chicken Thai,چکن ٹیلڈ,Chicken Products,KG,,1000,yes,no,yes,,چکن مصنوعات
+406,Chicken Tikka,چکن تکہ,Chicken Products,KG,,900,yes,no,yes,,چکن مصنوعات
+407,Malai Boti,ملائی بوٹی,Chicken Products,KG,,1200,yes,no,yes,,چکن مصنوعات
+501,Chicken Burger Patty (8 pcs),برگر پٹی,Chicken Keema Products,PACKET,,450,no,no,yes,,چکن قیمہ مصنوعات
+502,Chicken Kofta (12 pcs),کوفتے,Chicken Keema Products,PACKET,,350,no,no,yes,,چکن قیمہ مصنوعات
+503,Chicken Nuggets (21 pcs),نگٹس,Chicken Keema Products,PACKET,,450,no,no,yes,,چکن قیمہ مصنوعات
+504,Chilli Kabab (8 pcs),چیلی کباب,Chicken Keema Products,PACKET,,350,no,no,yes,,چکن قیمہ مصنوعات
+505,Gola Kabab (18 pcs),گولا کباب,Chicken Keema Products,PACKET,,450,no,no,yes,,چکن قیمہ مصنوعات
+506,Seekh Kabab (12 pcs),سیخ کباب,Chicken Keema Products,PACKET,,450,no,no,yes,,چکن قیمہ مصنوعات
+601,Chicken Samosa,چکن سموسہ,Frozen Foods,PACKET,,,no,no,yes,,فروزن فوڈز
+602,Chicken Shami Kabab,چکن شامی کباب,Frozen Foods,PACKET,,,no,no,yes,,فروزن فوڈز
+603,Chicken Spring Rolls,چکن سپرنگ رولز,Frozen Foods,PACKET,,,no,no,yes,,فروزن فوڈز
+701,Fish Tikka,فش تکہ,Ready-to-Cook,KG,,,yes,no,yes,,پکانے کے لیے تیار
+702,Marinated Chicken Wings,چکن ونگز,Ready-to-Cook,KG,,,yes,no,yes,,پکانے کے لیے تیار
+801,Fish Burger,فش برگر,Fast Food,PIECE,,,no,no,yes,,فاسٹ فوڈ
+802,Fried Prawns,فرائی جھینگے,Fast Food,CUSTOM,plate,,no,no,yes,,فاسٹ فوڈ
+803,Lahori Fried Fish,لاہوری فرائی فش,Fast Food,KG,,,yes,no,yes,,فاسٹ فوڈ
+901,Paratha (5 pieces),پراٹھا (5 پیس),Other Products,PACKET,,200,no,no,yes,,دیگر مصنوعات

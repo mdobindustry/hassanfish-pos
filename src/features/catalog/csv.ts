@@ -2,6 +2,8 @@ import { z } from "zod";
 import { barcodeField, UNITS } from "./schema";
 
 export const CSV_HEADER = ["code", "name", "name_ur", "category", "unit", "unit_label", "price", "decimal_qty", "favourite", "active", "barcodes"] as const;
+/** Optional column: Urdu category name, used when a missing category is created during import. */
+export const CSV_OPTIONAL = ["category_ur"] as const;
 
 const yes = (v: string) => /^(1|y|yes|true)$/i.test(v.trim());
 

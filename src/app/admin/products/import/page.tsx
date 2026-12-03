@@ -17,7 +17,7 @@ export default async function ImportPage() {
           <li>Edit it in Excel or Google Sheets and save as CSV.</li>
           <li>Columns: <code className="text-xs">{CSV_HEADER.join(", ")}</code>.</li>
           <li><strong>unit</strong> is one of KG, GRAM, PIECE, PACKET, BOX, DOZEN, CUSTOM. <strong>price</strong> empty = price entered at the till. Several barcodes are separated with <code>|</code>.</li>
-          <li>Categories must already exist. If any row has a problem, <strong>nothing</strong> is imported and every problem is listed.</li>
+          <li>Missing categories can be created automatically (tick the box). If any row has a problem, <strong>nothing</strong> is imported and every problem is listed.</li>
         </ol>
       </Card>
       <Card title="Upload">
