@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { requirePermission } from "@/lib/auth/guard";
+import { can, ROLE_LABEL, type Permission } from "@/lib/permissions";
+import { logoutAction } from "@/features/auth/actions";
+import { AdminNav, type NavItem } from "@/components/layout/admin-nav";
+
+const NAV: (NavItem & { permission: Permission })[] = [
+  { href: "/admin", label: "Overview", icon: "overview", permission: "admin.view" },
+  { href: "/pos", label: "POS Billing", icon: "pos", permission: "pos.sell", group: "Selling" },
+  { href: "/admin/branches", label: "Branches", icon: "branches", permission: "branch.manage", group: "Business" },
+  { href: "/admin/users", label: "Users & cashiers", icon: "users", permission: "user.manage", group: "Business" },
+  { href: "/admin/settings", label: "Settings", icon: "settings", permission: "settings.manage", group: "System" },
+  { href: "/admin/audit", label: "Audit log", icon: "audit", permission: "audit.view", group: "System" },
+];
+
+export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
+  const user = await requirePermission("admin.view");
+  const items = NAV.filter((n) => can(user, n.permission)).map(({ href, label, icon, group }) => ({ href, label, icon, group }));
+  return (
+    <div className="flex min-h-dvh flex-col lg:flex-row">
+      <aside className="border-b border-line bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:border-e lg:border-b-0">
+        <div className="flex items-center gap-3 px-5 py-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.webp" alt="" width={332} height={240} className="h-10 w-auto" />
+          <div className="min-w-0">
+            <p className="truncate font-extrabold text-navy-900">HFS POS</p>
+            <p className="text-xs text-muted">Administration</p>
+          </div>
+        </div>
+        <div className="lg:flex-1 lg:overflow-y-auto">
+          <AdminNav items={items} />
+        </div>
+        <div className="hidden border-t border-line px-5 py-4 text-sm lg:block">
+          <p className="font-semibold text-ink">{user.name}</p>
+          <p className="text-xs text-muted">
+            {ROLE_LABEL[user.role]}
+            {user.branch ? ` · ${user.branch.name}` : ""}
+          </p>
+          <div className="mt-3 flex gap-4">
+            <Link href="/account/password" className="font-semibold text-navy-900 hover:underline">Password</Link>
+            <form action={logoutAction}>
+              <button className="font-semibold text-brand-red hover:underline">Sign out</button>
+            </form>
+          </div>
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8">{children}</main>
+    </div>
+  );
+}

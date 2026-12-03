@@ -1,0 +1,23 @@
+# Hassan Fish Store POS
+
+Standalone multi-branch point-of-sale and thermal-receipt software for Hassan Fish Store.
+Independent of the public website: own code, database, logins and deployment.
+
+- Live address (planned): https://pos.hassanfishstore.com
+- Stack: Next.js 16 (App Router), TypeScript, PostgreSQL, Prisma 7, Tailwind 4
+- Docs: [`docs/`](docs) — start with `ARCHITECTURE.md`, then `DEPLOYMENT.md`
+
+## Local development
+```bash
+cp .env.example .env        # fill DATABASE_URL and SESSION_SECRET
+npm install
+npx prisma migrate dev
+SEED_ADMIN_USERNAME=owner SEED_ADMIN_PASSWORD='change-me-12chars' npx prisma db seed
+npm run dev -- -p 3200
+```
+
+## Tests
+```bash
+npm test                                   # unit + integration (uses .env.test database)
+E2E_DATABASE_URL=… node tests/e2e/phase1.mjs  # browser checks against a running server (test DB only)
+```

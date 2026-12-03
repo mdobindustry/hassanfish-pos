@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-950: #0b2131;
+  --color-navy-900: #12324a;
+  --color-navy-800: #1a4563;
+  --color-navy-700: #245a7f;
+  --color-navy-100: #e3edf4;
+  --color-brand-red: #d62828;
+  --color-brand-red-dark: #b01f1f;
+  --color-gold: #f4b942;
+  --color-offwhite: #f7f9fa;
+  --color-ink: #17212b;
+  --color-muted: #5b6b78;
+  --color-line: #dfe6eb;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgb(18 50 74 / 0.06), 0 8px 24px -12px rgb(18 50 74 / 0.18);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-[#f3f6f9] text-ink antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
