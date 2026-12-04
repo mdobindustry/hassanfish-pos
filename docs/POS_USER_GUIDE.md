@@ -75,4 +75,46 @@ Delivery orders need internet to save. Every order is saved automatically in **A
 **Branch** in the top bar → paste the shop's Google Maps link (or tap *Use my current location* while standing in the shop) → **Save**. Riders get this link in the copied details.
 
 ### Admin
-**Admin → Delivery orders** lists every order, with rider and bike number, and filters for date, branch, service, status and payment. The search also finds a bike number,, the totals, and how much is not yet paid. Open an order to see the full details or reprint the slip.
+**Admin → Delivery orders** lists every order, with rider and bike number, and filters for date, branch, service, status and payment. The search also finds a bike number. The page also shows the totals, and how much is not yet paid. Open an order to see the full details or reprint the slip.
+
+## Branch stock
+
+Each branch has its own stock. Only the admin (Super Admin) can add stock to a branch. Sales take stock off automatically.
+
+### Admin: giving stock to a branch
+**Admin → Assign stock** → choose the branch → type the quantity next to each item (weighed items can be typed in kg or g) → add an optional note (supplier, vehicle, invoice no.) → **Assign stock**.
+- Each assignment gets a number such as `LHR-T00001`. Its transfer note can be printed.
+- The first assignment is shown as the branch's *first* (opening) stock. Later ones are shown as *more* (additional) stock.
+- Stock starts at 0 for every branch until the admin assigns it. Sales made before this feature are not counted.
+
+### Admin: overview and reports
+**Admin → Branch stock**:
+- **All branches (compare):** a card per branch, plus a table of items × branches.
+- Pick a single branch to see:
+  - received (first + additional), sold, returns/corrections and remaining, per product and per category
+  - a "Needs stock" list
+- Filter by period (today, last 7 days, this month or custom dates), category and product. **Print report** prints the page.
+
+**Admin → Stock history** lists every movement with date, branch, item, quantity, stock after, the reference (transfer, bill or delivery), the user and the reason. Movements are: received, sold, delivery, invoice cancelled, delivery cancelled, customer return and correction. Filter by branch, period, category, movement type and product.
+
+**Correct stock** (admin only) adds or removes stock for damage, counting errors and similar. A reason is required. The same page sets an item's *low-stock level*. Without one, an item counts as low at 10% of what the branch received.
+
+### Branch: My branch stock
+Managers and cashiers tap **Stock** in the top bar. They see only their own branch:
+- received, sold and remaining stock, per product and per category
+- the stock received from the admin, and the full history
+- the same period filters (daily, weekly, monthly or custom)
+
+They cannot add or correct stock. The billing screen also shows "N left" on each item.
+
+### When stock changes
+| Event | Stock |
+|---|---|
+| Bill saved (online or synced from offline) | goes down |
+| Delivery order saved | goes down |
+| Reprinting or viewing a bill | no change |
+| Delivery order cancelled | back up, once |
+| **Cancel invoice** (manager, on the bill page) | back up, once; the bill is marked VOIDED |
+| **Return items** (manager, on the bill page) | back up by the returned amount; a refund is recorded and the bill becomes partly or fully refunded. You cannot return more than was sold. |
+
+If a branch sells more than it has, the sale still goes through. The item is then shown as **Short** (below zero), so the admin can correct it or send more stock.

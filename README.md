@@ -10,6 +10,7 @@ Independent of the public website: own code, database, logins and deployment.
 - Android APK: `ANDROID_APP.md`.
 - Printers: `PRINTER_SETUP.md`.
 - Delivery orders (inDrive / Bykea / Yango) and rider slips: `POS_USER_GUIDE.md`.
+- Branch stock (assign, automatic deduction, cancel/return, reports): `POS_USER_GUIDE.md` → *Branch stock*.
 
 ## Local development
 ```bash
@@ -26,4 +27,6 @@ npm test                                   # unit + integration (uses .env.test 
 E2E_DATABASE_URL=… node tests/e2e/phase1.mjs  # browser checks against a running production build (test DB only)
 E2E_DATABASE_URL=… node tests/e2e/phase2.mjs  # till
 E2E_DATABASE_URL=… node tests/e2e/pwa.mjs     # install/offline/sync
+E2E_DATABASE_URL=… node tests/e2e/delivery.mjs  # delivery orders
+E2E_DATABASE_URL=… node tests/e2e/inventory.mjs # branch stock
 ```
