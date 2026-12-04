@@ -47,9 +47,10 @@ Delivery starts on the same billing screen, so the items are never typed twice. 
      - rider phone
      - **bike / vehicle number**
    - **Shop pickup:** the shop address and Google Maps link fill in automatically. Change them only if the rider collects from somewhere else.
-   - **Payment:**
-     - status: Cash on delivery, Paid or Unpaid
-     - method
+   - **Payment:** choose how the customer pays, then type the **delivery fare** (0 if there is none):
+     - **Cash on delivery:** the rider collects the order **and** the fare. Example: order Rs 2,500 + fare Rs 200 = **Rs 2,700 to collect**.
+     - **Bank transfer / EasyPaisa / JazzCash** (paid in advance) or **Cash at shop:** the products are already paid, so the rider collects **only the fare**. Example: order Rs 2,500 already paid, fare Rs 200 → **Rs 200 to collect**.
+     - The form shows the amount to collect as you type.
      - optional note
 3. **Next: review.** Check every detail. **← Edit** goes back without losing anything.
 4. **Confirm & print slip.** The order is saved with a number like `LHR-D00001` and the **rider slip prints at once**. It shows:
@@ -57,7 +58,9 @@ Delivery starts on the same billing screen, so the items are never typed twice. 
    - rider name, phone and **bike number**
    - customer name, phones and address
    - QR code and link for the map
-   - all items, the total and the amount to collect
+   - all items and the product amount
+   - **Cash on delivery:** product amount, delivery fare, **total to collect**, "Payment: Cash on Delivery", "Status: UNPAID"
+   - **Paid in advance:** product amount marked **(ALREADY PAID)**, the method, "Status: PAID", the delivery fare and **COLLECT ONLY** the fare
 5. On the next screen:
    - **Print rider slip** prints the slip again.
    - **Print customer bill** prints a normal invoice for the customer, separate from the slip.
@@ -65,7 +68,7 @@ Delivery starts on the same billing screen, so the items are never typed twice. 
    - **View order** opens the order.
 6. Later, open the order from **Delivery** in the top bar:
    - **Handed to rider** → **Delivered**, or **Cancel**
-   - change the payment to **Paid** when the rider brings the cash
+   - cash on delivery: tap **Cash received** when the rider hands in the cash. Orders paid in advance cannot be switched to cash on delivery, so the customer is never charged twice.
    - add or correct the rider, phone or bike number
    - reprint the slip; the number of prints is recorded
 
@@ -118,3 +121,41 @@ They cannot add or correct stock. The billing screen also shows "N left" on each
 | **Return items** (manager, on the bill page) | back up by the returned amount; a refund is recorded and the bill becomes partly or fully refunded. You cannot return more than was sold. |
 
 If a branch sells more than it has, the sale still goes through. The item is then shown as **Short** (below zero), so the admin can correct it or send more stock.
+
+## Reports & analytics
+
+**Admin → Reports & analytics.**
+- The admin sees all branches. Branch managers and auditors see only their own branch. Cashiers have no reports.
+
+**1. Choose the report**
+- **Daily** (today)
+- **Date-wise** (any one day)
+- **Weekly** (7 days ending on a date)
+- **Monthly** (pick a month)
+- **Custom date range** (from → to)
+
+Also choose the branch (all branches combined, or one branch), the product category, and how the sales trend is grouped. Then tap **Generate report**.
+
+**2. What the report shows**
+
+| Section | Contents |
+|---|---|
+| Sales analytics | orders, products sold, total/paid/unpaid amounts, cash, bank transfer, EasyPaisa and JazzCash payments, cash-on-delivery orders, cancelled and returned orders, delivery orders, in-store sales |
+| Financial summary | revenue, amount received, outstanding, delivery charges, COD collection amount, and a payment-method table (in-store, delivery, refunds, received) |
+| Product-wise sales | quantity sold, returns, sales amount and share for each product (best sellers first), plus category totals |
+| Branch-wise analytics | branch comparison, payment breakdown per branch, daily/weekly/monthly sales per branch, and product sales per branch |
+| Delivery & courier | orders per service, total fares, COD vs advance paid, amount collected by riders, amount still with riders, and the full order history |
+
+**How the figures are worked out**
+- Cancelled bills and cancelled delivery orders are not counted. Refunds are deducted on the day they were given.
+- Delivery fares belong to the rider. They are shown separately and never added to sales.
+
+**3. Print and PDF**
+- **Print report** prints the full report on any connected printer. The menu and buttons are left off the paper.
+- The printout shows:
+  - shop name and report title
+  - date range and branch
+  - all sections and totals
+  - the time the report was generated
+- **Save as PDF** opens the same print window. Choose **Save as PDF** as the printer.
+- **Receipt printer… → Print summary** prints a short financial summary on the till's 58/80 mm thermal printer.

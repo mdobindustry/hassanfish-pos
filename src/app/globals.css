@@ -50,6 +50,9 @@
   display: none;
 }
 @media print {
+  body {
+    background: #fff !important;
+  }
   body.hfs-printing > *:not(.hfs-print-root) {
     display: none !important;
   }

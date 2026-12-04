@@ -123,3 +123,40 @@ describe("delivery orders", () => {
     expect((await db.branch.findUniqueOrThrow({ where: { id: ids.lhr } })).receiptCounter).toBe(0);
   });
 });
+
+describe("delivery fare and who pays what", () => {
+  it("cash on delivery: rider collects order + fare (2,100 + 200 = 2,300); method is forced to cash", async () => {
+    const r = await createDeliveryOrder(cashier, ids.lhr, order({}, { paymentMethod: "BANK_TRANSFER", paymentStatus: "COLLECT", deliveryFare: "200" }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect([r.order.grandTotal, r.order.deliveryFare, r.order.collectAmount]).toEqual(["2100.00", "200.00", "2300.00"]);
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id } });
+    expect(row).toMatchObject({ cashOnDelivery: true, paymentMethod: "CASH", paymentStatus: "COLLECT", paidAt: null });
+  });
+
+  it.each(["BANK_TRANSFER", "EASYPAISA", "JAZZCASH"])("paid in advance by %s: rider collects the fare only, products are not charged again", async (method) => {
+    const r = await createDeliveryOrder(cashier, ids.lhr, order({}, { paymentMethod: method, paymentStatus: "PAID", deliveryFare: "200" }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.order.collectAmount).toBe("200.00");
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id } });
+    expect(row).toMatchObject({ cashOnDelivery: false, paymentMethod: method, paymentStatus: "PAID" });
+    expect(row.paidAt).not.toBeNull();
+    // cannot be switched to "rider collects" afterwards (that would charge the products twice)
+    const u = await updateDeliveryOrder(manager, r.order.id, { paymentStatus: "COLLECT" });
+    expect(u.ok).toBe(false);
+  });
+
+  it("fare defaults to 0, rejects bad values; COD can be marked cash received without changing the amount collected", async () => {
+    const bad = await createDeliveryOrder(cashier, ids.lhr, order({}, { deliveryFare: "-5" }));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.fieldErrors?.deliveryFare).toBeTruthy();
+    const r = await createDeliveryOrder(cashier, ids.lhr, order());
+    if (!r.ok) throw new Error(r.error);
+    expect([r.order.deliveryFare, r.order.collectAmount]).toEqual(["0.00", "2100.00"]);
+    expect((await updateDeliveryOrder(cashier, r.order.id, { status: "DELIVERED", paymentStatus: "PAID" })).ok).toBe(true);
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id } });
+    expect([row.paymentStatus, row.collectAmount.toFixed(2)]).toEqual(["PAID", "2100.00"]);
+    expect((await updateDeliveryOrder(cashier, r.order.id, { paymentStatus: "UNPAID" })).ok).toBe(false);
+  });
+});

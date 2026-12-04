@@ -8,6 +8,7 @@ import { nextReceiptNo } from "@/features/sales/receipt-number";
 import { settle } from "./calc";
 import { priceBill } from "./price-bill";
 import { applyMovements, soldLines } from "@/features/inventory/ledger";
+import { PAYMENT_METHODS } from "@/lib/payment-methods";
 
 export const checkoutSchema = z.object({
   idempotencyKey: z.string().uuid(),
@@ -25,7 +26,7 @@ export const checkoutSchema = z.object({
     .max(200),
   discount: z.object({ type: z.enum(["AMOUNT", "PERCENT"]), value: z.string().max(14) }).nullable(),
   payments: z
-    .array(z.object({ method: z.enum(["CASH", "BANK_TRANSFER", "MOBILE_WALLET", "CARD", "OTHER"]), amount: z.string().max(14), reference: z.string().trim().max(60).optional() }))
+    .array(z.object({ method: z.enum(PAYMENT_METHODS), amount: z.string().max(14), reference: z.string().trim().max(60).optional() }))
     .min(1)
     .max(6),
   note: z.string().trim().max(200).optional(),

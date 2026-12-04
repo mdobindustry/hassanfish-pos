@@ -126,11 +126,52 @@ export type SlipData = {
   address: string;
   locationUrl?: string | null;
   items: { name: string; qty: string; unit: string; amount: string }[];
+  /** Product order amount (formatted, no "Rs"). */
   total: string;
   paymentStatus: "PAID" | "COLLECT" | "UNPAID";
   paymentMethod: string;
+  /** Cash on delivery: rider collects order + fare. Otherwise the order is already paid (or settled later). */
+  cod?: boolean;
+  /** Delivery fare (formatted); "0" when none. */
+  deliveryFare?: string;
+  /** What the rider collects (formatted). */
+  collect?: string;
   note?: string | null;
 };
+
+export type SlipPayRow = { l: string; r?: string; bold?: boolean; box?: boolean; center?: boolean };
+
+/**
+ * Payment part of the rider slip, shared by the thermal text and the on-screen/browser paper.
+ * COD: order amount + fare = total to collect. Paid in advance: order (already paid) and the fare only.
+ */
+export function slipPayRows(s: SlipData): SlipPayRow[] {
+  const cod = s.cod ?? s.paymentStatus === "COLLECT";
+  const fare = s.deliveryFare ?? "0";
+  const collect = s.collect ?? (cod ? s.total : fare);
+  const statusText = s.paymentStatus === "PAID" ? (cod ? "PAID (cash received)" : "PAID") : "UNPAID";
+  if (cod) {
+    return [
+      { l: "Product amount", r: s.total },
+      { l: "Delivery fare", r: fare },
+      { l: "TOTAL TO COLLECT Rs", r: collect, bold: true },
+      { l: "Payment: Cash on Delivery" },
+      { l: `Status: ${statusText}`, bold: true },
+      { l: `COLLECT Rs ${collect}`, box: true, center: true, bold: true },
+    ];
+  }
+  const rows: SlipPayRow[] = [
+    { l: "Product amount", r: s.total },
+    { l: s.paymentStatus === "PAID" ? "(ALREADY PAID)" : "(to be settled later)", center: true, bold: true },
+    { l: `Payment: ${s.paymentMethod}` },
+    { l: `Status: ${statusText}`, bold: true },
+    { l: "Delivery fare", r: fare },
+  ];
+  const zero = /^0(\.0+)?$/.test(collect.replace(/,/g, ""));
+  rows.push(zero ? { l: "NOTHING TO COLLECT", box: true, center: true, bold: true } : { l: `COLLECT ONLY Rs ${collect}`, box: true, center: true, bold: true });
+  if (!zero) rows.push({ l: "(delivery fare only)", center: true });
+  return rows;
+}
 
 export function slipLines(s: SlipData, w: Width): Line[] {
   const rule = { text: "-".repeat(w) };
@@ -169,9 +210,13 @@ export function slipLines(s: SlipData, w: Width): Line[] {
   L.push(rule);
   for (const i of s.items) L.push({ text: twoCol(`${i.qty}${i.unit} ${i.name}`, i.amount, w) });
   L.push(rule);
-  L.push({ text: twoCol("TOTAL Rs", s.total, w), bold: true });
-  const pay = s.paymentStatus === "PAID" ? `PAID (${s.paymentMethod})` : s.paymentStatus === "COLLECT" ? `COLLECT Rs ${s.total}` : "UNPAID";
-  L.push({ text: pay, bold: true, center: true });
+  for (const p of slipPayRows(s)) {
+    if (p.box) {
+      L.push({ text: "=".repeat(w) });
+      L.push({ text: p.l, bold: true, center: true });
+      L.push({ text: "=".repeat(w) });
+    } else L.push({ text: p.r !== undefined ? twoCol(p.l, p.r, w) : p.l, bold: p.bold, center: p.center });
+  }
   if (s.note) for (const x of wrap(`Note: ${s.note}`, w)) L.push({ text: x });
   L.push(rule);
   return L;

@@ -60,10 +60,13 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
     items: o.items.map((i) => ({ name: i.name, qty: formatQty(i.quantity.toString()), unit: unit(i), amount: rs(i.lineTotal) })),
     total: rs(o.grandTotal),
     paymentStatus: o.paymentStatus,
-    paymentMethod: METHOD_LABEL[o.paymentMethod],
+    paymentMethod: o.cashOnDelivery ? "Cash on Delivery" : METHOD_LABEL[o.paymentMethod],
+    cod: o.cashOnDelivery,
+    deliveryFare: rs(o.deliveryFare),
+    collect: rs(o.collectAmount),
     note: o.note,
   };
-  const text = riderText({ ...o, storeName: settings.storeName, branchName: o.branch.name, pickupAddress: slip.pickupAddress, pickupLocationUrl: slip.pickupLocationUrl ?? null, total: slip.total });
+  const text = riderText({ ...o, storeName: settings.storeName, branchName: o.branch.name, pickupAddress: slip.pickupAddress, pickupLocationUrl: slip.pickupLocationUrl ?? null, total: slip.total, paymentMethodLabel: slip.paymentMethod, cod: slip.cod, fare: slip.deliveryFare, collect: slip.collect });
   const back = user.branch && user.branchIds.includes(o.branchId) ? "/deliveries" : "/admin/deliveries";
   return (
     <main className="mx-auto max-w-5xl px-4 py-5">
@@ -126,7 +129,15 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
                   )}
                 </Item>
               </div>
-              <Item k="Payment">{PAY_STATUS_LABEL[o.paymentStatus]} · {METHOD_LABEL[o.paymentMethod]}</Item>
+              <Item k="Payment">
+                {o.cashOnDelivery ? "Cash on delivery" : METHOD_LABEL[o.paymentMethod]} · {o.cashOnDelivery && o.paymentStatus === "PAID" ? "Cash received" : PAY_STATUS_LABEL[o.paymentStatus]}
+              </Item>
+              <Item k="Rider collects">
+                <span className="text-lg font-extrabold tabular-nums">{formatRs(o.collectAmount.toString())}</span>
+                <span className="block text-xs text-muted">
+                  {o.cashOnDelivery ? `Order ${formatRs(o.grandTotal.toString())} + fare ${formatRs(o.deliveryFare.toString())}` : `Delivery fare only · order ${formatRs(o.grandTotal.toString())} already paid`}
+                </span>
+              </Item>
               <Item k="Taken by">{o.createdBy.name} · {dateTime.format(o.createdAt)}</Item>
               {o.dispatchedAt && <Item k="Handed to rider">{dateTime.format(o.dispatchedAt)}</Item>}
               {o.deliveredAt && <Item k="Delivered">{dateTime.format(o.deliveredAt)}</Item>}
@@ -159,13 +170,14 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
                 {!o.discountTotal.isZero() && <tr><td colSpan={3} className="px-4 py-1 text-end text-muted">Discount</td><td className="px-4 py-1 text-end">-{rs(o.discountTotal)}</td></tr>}
                 {!o.taxTotal.isZero() && <tr><td colSpan={3} className="px-4 py-1 text-end text-muted">{settings.taxLabel}</td><td className="px-4 py-1 text-end">{rs(o.taxTotal)}</td></tr>}
                 {!o.rounding.isZero() && <tr><td colSpan={3} className="px-4 py-1 text-end text-muted">Rounding</td><td className="px-4 py-1 text-end">{rs(o.rounding)}</td></tr>}
-                <tr><td colSpan={3} className="px-4 py-2 text-end font-bold">Total</td><td className="px-4 py-2 text-end text-lg font-extrabold tabular-nums">{formatRs(o.grandTotal.toString())}</td></tr>
+                <tr><td colSpan={3} className="px-4 py-2 text-end font-bold">Product total</td><td className="px-4 py-2 text-end text-lg font-extrabold tabular-nums">{formatRs(o.grandTotal.toString())}</td></tr>
+                <tr><td colSpan={3} className="px-4 py-1 text-end text-muted">Delivery fare (to rider)</td><td className="px-4 py-1 text-end tabular-nums">{rs(o.deliveryFare)}</td></tr>
               </tfoot>
             </table>
           </section>
         </div>
         <DeliveryControls
-          order={{ id: o.id, status: o.status, paymentStatus: o.paymentStatus, riderName: o.riderName ?? "", riderPhone: o.riderPhone ?? "", riderVehicle: o.riderVehicle ?? "", service: o.service, serviceOther: o.serviceOther ?? "" }}
+          order={{ id: o.id, status: o.status, paymentStatus: o.paymentStatus, cashOnDelivery: o.cashOnDelivery, riderName: o.riderName ?? "", riderPhone: o.riderPhone ?? "", riderVehicle: o.riderVehicle ?? "", service: o.service, serviceOther: o.serviceOther ?? "" }}
           slip={slip}
           riderText={text}
           canUpdate={can(user, "delivery.update", { branchId: o.branchId })}

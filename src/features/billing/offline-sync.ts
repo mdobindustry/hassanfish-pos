@@ -10,6 +10,7 @@ import { nextReceiptNo } from "@/features/sales/receipt-number";
 import { computeBill, settle, validQuantity } from "./calc";
 import { effectivePrice } from "./catalog";
 import type { SaleSummary } from "./checkout";
+import { PAYMENT_METHODS } from "@/lib/payment-methods";
 
 const priceRe = /^\d{1,9}(\.\d{1,2})?$/;
 const MAX_AGE_MS = 1000 * 60 * 60 * 24 * 30;
@@ -39,7 +40,7 @@ export const offlineSaleSchema = z.object({
   taxPercent: z.number().min(0).max(50),
   rounding: z.enum(["NONE", "NEAREST_1", "NEAREST_5", "NEAREST_10"]),
   payments: z
-    .array(z.object({ method: z.enum(["CASH", "BANK_TRANSFER", "MOBILE_WALLET", "CARD", "OTHER"]), amount: z.string().max(14), reference: z.string().trim().max(60).optional() }))
+    .array(z.object({ method: z.enum(PAYMENT_METHODS), amount: z.string().max(14), reference: z.string().trim().max(60).optional() }))
     .min(1)
     .max(6),
   /** Total shown to the customer on the device. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ascii, escpos, receiptLines, twoCol, wrap, type ReceiptData } from "@/features/printing/receipt-text";
+import { ascii, escpos, receiptLines, slipLines, twoCol, wrap, type ReceiptData } from "@/features/printing/receipt-text";
 
 const r: ReceiptData = {
   storeName: "Hassan Fish Store",
@@ -84,5 +84,22 @@ describe("delivery slip text", () => {
     const store = bytes.findIndex((b, i) => b === 0x1d && bytes[i + 1] === 0x28 && bytes[i + 2] === 0x6b && bytes[i + 5] === 0x31 && bytes[i + 6] === 0x50);
     expect(store).toBeGreaterThan(0);
     expect(String.fromCharCode(...bytes.slice(store + 8, store + 8 + s.locationUrl.length))).toBe(s.locationUrl);
+  });
+});
+
+describe("rider slip payment section", () => {
+  const base = { storeName: "Hassan Fish Store", branchName: "Lahore", orderNo: "LHR-D00001", dateTime: "now", service: "Bykea", customerName: "A", customerPhone: "0300", address: "Lahore", items: [{ name: "Rahu", qty: "1", unit: "kg", amount: "2,500" }], total: "2,500" };
+  it("COD: product amount, fare, total to collect, cash on delivery, unpaid", () => {
+    const t = slipLines({ ...base, paymentStatus: "COLLECT", paymentMethod: "Cash on Delivery", cod: true, deliveryFare: "200", collect: "2,700" }, 32).map((l) => l.text).join("\n");
+    for (const s of ["Product amount", "Delivery fare", "TOTAL TO COLLECT Rs", "2,700", "Payment: Cash on Delivery", "Status: UNPAID", "COLLECT Rs 2,700"]) expect(t).toContain(s);
+  });
+  it("advance paid: product already paid, method, PAID, fare, collect only the fare", () => {
+    const t = slipLines({ ...base, paymentStatus: "PAID", paymentMethod: "Bank transfer", cod: false, deliveryFare: "200", collect: "200" }, 32).map((l) => l.text).join("\n");
+    for (const s of ["(ALREADY PAID)", "Payment: Bank transfer", "Status: PAID", "Delivery fare", "COLLECT ONLY Rs 200"]) expect(t).toContain(s);
+    expect(t).not.toContain("2,700");
+  });
+  it("advance paid with no fare: nothing to collect", () => {
+    const t = slipLines({ ...base, paymentStatus: "PAID", paymentMethod: "JazzCash", cod: false, deliveryFare: "0", collect: "0" }, 32).map((l) => l.text).join("\n");
+    expect(t).toContain("NOTHING TO COLLECT");
   });
 });

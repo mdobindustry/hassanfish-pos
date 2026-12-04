@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Badge, Table, td, th } from "@/components/ui";
 import { formatRs } from "@/lib/calculations/money";
 import { dateTime } from "@/lib/dates";
+import { methodLabel } from "@/lib/payment-methods";
 import { PAY_STATUS_LABEL, serviceName, STATUS_LABEL } from "@/features/delivery/schema";
 
 type Row = {
@@ -16,8 +17,12 @@ type Row = {
   riderName: string | null;
   riderVehicle: string | null;
   status: keyof typeof STATUS_LABEL;
+  paymentMethod: string;
   paymentStatus: keyof typeof PAY_STATUS_LABEL;
   grandTotal: { toString(): string };
+  deliveryFare: { toString(): string };
+  collectAmount: { toString(): string };
+  cashOnDelivery: boolean;
   branch: { code: string };
 };
 
@@ -33,7 +38,8 @@ export function DeliveryTable({ rows, showBranch }: { rows: Row[]; showBranch: b
           <th className={th}>Customer</th>
           <th className={th}>Service / rider</th>
           {showBranch && <th className={th}>Branch</th>}
-          <th className={`${th} text-end`}>Total</th>
+          <th className={`${th} text-end`}>Order / fare</th>
+          <th className={`${th} text-end`}>Rider collects</th>
           <th className={th}>Payment</th>
           <th className={th}>Status</th>
         </tr>
@@ -58,9 +64,17 @@ export function DeliveryTable({ rows, showBranch }: { rows: Row[]; showBranch: b
             {(o.riderName || o.riderVehicle) && <span className="block text-xs text-muted">{[o.riderName, o.riderVehicle].filter(Boolean).join(" · ")}</span>}
           </td>
           {showBranch && <td className={td}>{o.branch.code}</td>}
-          <td className={`${td} text-end font-semibold tabular-nums`}>{formatRs(o.grandTotal.toString())}</td>
+          <td className={`${td} text-end tabular-nums`}>
+            <span className="font-semibold">{formatRs(o.grandTotal.toString())}</span>
+            <span className="block text-xs text-muted">fare {formatRs(o.deliveryFare.toString())}</span>
+          </td>
+          <td className={`${td} text-end font-semibold tabular-nums`}>
+            {formatRs(o.collectAmount.toString())}
+            <span className="block text-xs font-normal text-muted">{o.cashOnDelivery ? "order + fare" : "fare only"}</span>
+          </td>
           <td className={td}>
-            <Badge tone={payTone[o.paymentStatus]}>{PAY_STATUS_LABEL[o.paymentStatus]}</Badge>
+            <Badge tone={payTone[o.paymentStatus]}>{o.cashOnDelivery && o.paymentStatus === "PAID" ? "Cash received" : PAY_STATUS_LABEL[o.paymentStatus]}</Badge>
+            <span className="mt-0.5 block text-xs text-muted">{o.cashOnDelivery ? "COD" : methodLabel(o.paymentMethod)}</span>
           </td>
           <td className={td}>
             <Badge tone={statusTone[o.status]}>{STATUS_LABEL[o.status]}</Badge>

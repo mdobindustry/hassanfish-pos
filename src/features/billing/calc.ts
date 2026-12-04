@@ -1,4 +1,5 @@
 import { Decimal, d, lineAmount, money, qty, roundTotal, type RoundingRule } from "@/lib/calculations/money";
+import type { PaymentMethodKey } from "@/lib/payment-methods";
 
 /**
  * Bill arithmetic shared by the till (live totals) and the server (authoritative totals).
@@ -32,7 +33,7 @@ export function computeBill(lines: CalcLine[], discount: BillDiscount, opts: { t
   return { lineTotals, subtotal, discount: disc, tax, rounding: grandTotal.minus(before), grandTotal };
 }
 
-export type PayLine = { method: "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CARD" | "OTHER"; amount: string };
+export type PayLine = { method: PaymentMethodKey; amount: string };
 
 /**
  * Validates tendered payments against the total. Only cash can be over-tendered (giving change);

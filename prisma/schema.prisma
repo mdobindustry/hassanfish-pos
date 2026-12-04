@@ -39,9 +39,11 @@ enum SaleStatus {
 enum PaymentMethod {
   CASH
   BANK_TRANSFER
-  MOBILE_WALLET
+  MOBILE_WALLET /// older records: "JazzCash / Easypaisa" before they were separate
   CARD
   OTHER
+  EASYPAISA
+  JAZZCASH
 }
 
 enum ShiftStatus {
@@ -438,6 +440,13 @@ model DeliveryOrder {
   taxTotal          Decimal               @default(0) @db.Decimal(12, 2)
   rounding          Decimal               @default(0) @db.Decimal(12, 2)
   grandTotal        Decimal               @db.Decimal(12, 2)
+  /// Rider's fare, paid by the customer to the rider (not shop revenue).
+  deliveryFare      Decimal               @default(0) @db.Decimal(12, 2)
+  /// Cash on delivery: the rider collects the products too. False = products paid in advance (or settled later).
+  cashOnDelivery    Boolean               @default(false)
+  /// What the rider collects from the customer, fixed when the order is saved:
+  /// COD = grandTotal + deliveryFare; paid in advance = deliveryFare only.
+  collectAmount     Decimal               @default(0) @db.Decimal(12, 2)
   note              String?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt

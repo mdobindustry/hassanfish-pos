@@ -4,8 +4,8 @@ import type { ReceiptData } from "@/features/printing/receipt-text";
 import { formatQty, formatRs } from "@/lib/calculations/money";
 import { UNIT_LABEL } from "@/features/catalog/schema";
 import { dateTime } from "@/lib/dates";
+import { METHOD_LABEL as METHOD } from "@/lib/payment-methods";
 
-const METHOD: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank transfer", MOBILE_WALLET: "Mobile wallet", CARD: "Card", OTHER: "Other" };
 const rs = (v: { toString(): string }) => formatRs(v.toString(), { symbol: false });
 
 /** Same content as the on-screen receipt, as plain data for the thermal printer. */

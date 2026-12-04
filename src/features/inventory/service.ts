@@ -6,6 +6,7 @@ import { can, type Actor } from "@/lib/permissions";
 import { d, money } from "@/lib/calculations/money";
 import { applyMovements, soldLines, type MoveLine } from "./ledger";
 import { toBaseUnit } from "./units";
+import { PAYMENT_METHODS } from "@/lib/payment-methods";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const MAX_QTY = d(1_000_000);
@@ -144,7 +145,7 @@ export async function voidSale(actor: Actor, saleId: string, reason: string): Pr
 export const returnSchema = z.object({
   saleId: z.string().min(1),
   reason: z.string().trim().min(3, "Write the reason for the return.").max(200),
-  method: z.enum(["CASH", "BANK_TRANSFER", "MOBILE_WALLET", "CARD", "OTHER"]).default("CASH"),
+  method: z.enum(PAYMENT_METHODS).default("CASH"),
   lines: z.array(z.object({ saleItemId: z.string().min(1), quantity: z.string().max(14) })).min(1).max(200),
 });
 

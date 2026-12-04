@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { returnItemsAction, voidSaleAction } from "@/features/inventory/actions";
 import { formatRs } from "@/lib/calculations/money";
+import { METHOD_LABEL, NEW_PAYMENT_METHODS } from "@/lib/payment-methods";
 
 type Item = { id: string; name: string; unit: string; sold: string; remaining: string; allowDecimal: boolean };
 
@@ -90,11 +91,11 @@ export function SaleStockActions({ saleId, receiptNo, canVoid, canReturn, items 
               <label className="block text-sm font-semibold">
                 Refund paid by
                 <select value={method} onChange={(e) => setMethod(e.target.value)} className={`${field} mt-1 block w-full`}>
-                  <option value="CASH">Cash</option>
-                  <option value="MOBILE_WALLET">JazzCash / Easypaisa</option>
-                  <option value="BANK_TRANSFER">Bank transfer</option>
-                  <option value="CARD">Card</option>
-                  <option value="OTHER">Other</option>
+                  {NEW_PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>
+                      {METHOD_LABEL[m]}
+                    </option>
+                  ))}
                 </select>
               </label>
             </>

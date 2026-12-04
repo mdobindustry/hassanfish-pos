@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { createDeliveryAction, slipPrintedAction } from "@/features/delivery/actions";
-import { customerSchema, mapsLink, METHOD_LABEL, PAY_STATUS_LABEL, SERVICE_LABEL, SERVICES, serviceName } from "@/features/delivery/schema";
+import { customerSchema, mapsLink, METHOD_LABEL, SERVICE_LABEL, SERVICES, serviceName } from "@/features/delivery/schema";
 import { escpos, receiptLines, slipLines, type ReceiptData, type SlipData } from "@/features/printing/receipt-text";
 import { ReceiptPaper, SlipPaper } from "@/features/printing/papers";
 import { PrintButtons } from "@/features/printing/smart-print";
-import { formatRs } from "@/lib/calculations/money";
+import { d, formatRs } from "@/lib/calculations/money";
+import { collectAmount, FARE_RE, PAY_MODE, PAY_MODES, type PayMode } from "@/features/delivery/fare";
 import { riderText } from "@/features/delivery/rider-text";
 import type { PrintInfo } from "@/features/billing/components/till";
 
@@ -43,10 +44,16 @@ type Form = {
   riderVehicle: string;
   pickupAddress: string;
   pickupLocationUrl: string;
-  paymentMethod: "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CARD" | "OTHER";
-  paymentStatus: "PAID" | "COLLECT" | "UNPAID";
+  payMode: PayMode;
+  deliveryFare: string;
   note: string;
 };
+
+/** Form → what the server stores (method + status come from the chosen payment mode). */
+function toCustomer({ payMode, ...c }: Form) {
+  const m = PAY_MODE[payMode];
+  return { ...c, deliveryFare: c.deliveryFare.trim(), paymentMethod: m.method, paymentStatus: m.status };
+}
 
 /** One text input with its label and error (error outside the label so it is not part of the name). */
 function Field({
@@ -151,10 +158,13 @@ export function DeliveryDialog({
     riderVehicle: "",
     pickupAddress: [printInfo.branchName, printInfo.branchAddress].filter(Boolean).join(", "),
     pickupLocationUrl: printInfo.pickupLocationUrl ?? "",
-    paymentMethod: "CASH",
-    paymentStatus: "COLLECT",
+    payMode: "COD",
+    deliveryFare: "",
     note: "",
   });
+  const fareOk = FARE_RE.test(c.deliveryFare.trim());
+  const cod = c.payMode === "COD";
+  const collect = collectAmount(cod, total, fareOk ? c.deliveryFare.trim() : "0");
   const [step, setStep] = useState<"form" | "review">("form");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -167,10 +177,11 @@ export function DeliveryDialog({
 
   const review = () => {
     setError("");
-    const r = customerSchema.safeParse(c);
-    if (!r.success) {
+    const r = customerSchema.safeParse(toCustomer(c));
+    if (!r.success || !c.deliveryFare.trim()) {
       const fe: Record<string, string> = {};
-      for (const i of r.error.issues) if (i.path[0]) fe[String(i.path[0])] ??= i.message;
+      if (!r.success) for (const i of r.error.issues) if (i.path[0]) fe[String(i.path[0])] ??= i.message;
+      if (!c.deliveryFare.trim()) fe.deliveryFare = "Enter the delivery fare in rupees (0 if there is none)";
       setErrors(fe);
       setError("Please check the highlighted fields.");
       return;
@@ -183,7 +194,7 @@ export function DeliveryDialog({
       setError("");
       let res;
       try {
-        res = await createDeliveryAction({ ...request, customer: c });
+        res = await createDeliveryAction({ ...request, customer: toCustomer(c) });
       } catch {
         setError("Not saved — no answer from the server. Check the internet and press Confirm again (it will not be saved twice).");
         return;
@@ -216,8 +227,11 @@ export function DeliveryDialog({
         locationUrl: c.locationUrl || null,
         items: lines,
         total: formatRs(res.order.grandTotal, { symbol: false }),
-        paymentStatus: c.paymentStatus,
-        paymentMethod: METHOD_LABEL[c.paymentMethod],
+        paymentStatus: PAY_MODE[c.payMode].status,
+        paymentMethod: cod ? "Cash on Delivery" : METHOD_LABEL[PAY_MODE[c.payMode].method],
+        cod,
+        deliveryFare: formatRs(res.order.deliveryFare, { symbol: false }),
+        collect: formatRs(res.order.collectAmount, { symbol: false }),
         note: c.note || null,
       };
       onSaved({
@@ -226,7 +240,7 @@ export function DeliveryDialog({
         total: res.order.grandTotal,
         duplicate: res.order.duplicate,
         slip,
-        riderText: riderText({ ...c, riderVehicle: vehicle, orderNo: res.order.orderNo, storeName: printInfo.storeName, branchName: printInfo.branchName, total: slip.total }),
+        riderText: riderText({ ...c, riderVehicle: vehicle, orderNo: res.order.orderNo, storeName: printInfo.storeName, branchName: printInfo.branchName, total: slip.total, paymentStatus: slip.paymentStatus, paymentMethodLabel: slip.paymentMethod, cod, fare: slip.deliveryFare, collect: slip.collect }),
       });
     });
 
@@ -298,30 +312,36 @@ export function DeliveryDialog({
 
             <fieldset className="space-y-3 border-t border-line pt-3">
               <legend className={legend}>Payment</legend>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment status">
-                {(["COLLECT", "PAID", "UNPAID"] as const).map((p) => (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="How is the customer paying?">
+                {PAY_MODES.map((m) => (
                   <button
-                    key={p}
+                    key={m}
                     type="button"
                     role="radio"
-                    aria-checked={c.paymentStatus === p}
-                    onClick={() => set("paymentStatus", p)}
-                    className="h-11 rounded-lg border border-line px-1 text-sm font-semibold aria-checked:border-navy-900 aria-checked:bg-navy-900 aria-checked:text-white"
+                    aria-checked={c.payMode === m}
+                    onClick={() => set("payMode", m)}
+                    className="flex min-h-12 flex-col items-center justify-center rounded-lg border border-line px-1 py-1 text-sm font-semibold aria-checked:border-navy-900 aria-checked:bg-navy-900 aria-checked:text-white"
                   >
-                    {PAY_STATUS_LABEL[p]}
+                    <span>{PAY_MODE[m].label}</span>
+                    <span className="text-[11px] font-normal opacity-80">{PAY_MODE[m].hint}</span>
                   </button>
                 ))}
               </div>
-              <label className={label}>
-                Payment method
-                <select className={field} value={c.paymentMethod} onChange={(e) => set("paymentMethod", e.target.value)}>
-                  {Object.entries(METHOD_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Field k="deliveryFare" label="Delivery fare (Rs)" hint="rider's fare, paid by the customer" inputMode="decimal" placeholder="e.g. 200" value={c.deliveryFare} error={err("deliveryFare")} onChange={(v) => set("deliveryFare", v.replace(/[^0-9.]/g, ""))} />
+              <dl aria-label="Amount to collect" className="rounded-lg border border-line bg-offwhite px-3 py-2 text-sm">
+                <div className="flex justify-between py-0.5">
+                  <dt>Product amount{!cod && <span className="ms-1 font-semibold text-emerald-700">(already paid)</span>}</dt>
+                  <dd className="tabular-nums">{formatRs(total)}</dd>
+                </div>
+                <div className="flex justify-between py-0.5">
+                  <dt>Delivery fare</dt>
+                  <dd className="tabular-nums">{fareOk ? formatRs(c.deliveryFare.trim()) : "—"}</dd>
+                </div>
+                <div className="mt-1 flex justify-between border-t border-line pt-1.5 text-base font-extrabold text-navy-900">
+                  <dt>{cod ? "Total to collect" : "Rider collects (fare only)"}</dt>
+                  <dd className="tabular-nums" data-testid="collect-amount">{formatRs(collect)}</dd>
+                </div>
+              </dl>
               <Field k="note" label="Note" hint="optional, printed on the slip" value={c.note} error={err("note")} onChange={(v) => set("note", v)} />
             </fieldset>
 
@@ -382,9 +402,17 @@ export function DeliveryDialog({
             <section aria-label="Payment">
               <h3 className={legend}>Payment</h3>
               <dl className="divide-y divide-line">
-                <ReviewRow k="Status">{PAY_STATUS_LABEL[c.paymentStatus]}</ReviewRow>
-                <ReviewRow k="Method">{METHOD_LABEL[c.paymentMethod]}</ReviewRow>
-                {c.paymentStatus === "COLLECT" && <ReviewRow k="Rider collects">{formatRs(total)}</ReviewRow>}
+                <ReviewRow k="Method">{cod ? "Cash on Delivery" : PAY_MODE[c.payMode].label}</ReviewRow>
+                <ReviewRow k="Status">{cod ? "Unpaid — rider collects" : "Paid"}</ReviewRow>
+                <ReviewRow k="Product amount">
+                  {formatRs(total)}
+                  {!cod && <span className="ms-1 text-emerald-700">(already paid)</span>}
+                </ReviewRow>
+                <ReviewRow k="Delivery fare">{formatRs(d(c.deliveryFare || "0"))}</ReviewRow>
+                <ReviewRow k={cod ? "Total to collect" : "Rider collects"}>
+                  <span className="text-base font-extrabold">{formatRs(collect)}</span>
+                  {!cod && <span className="ms-1 font-normal text-muted">(fare only)</span>}
+                </ReviewRow>
                 {c.note && <ReviewRow k="Note">{c.note}</ReviewRow>}
               </dl>
             </section>
@@ -428,7 +456,11 @@ export function DeliveryDone({ data, onNew }: { data: DeliveryDoneData; onNew: (
         <p className="mt-3 text-3xl font-extrabold tabular-nums">{formatRs(data.total)}</p>
         <p className="mt-1 text-sm font-semibold">
           {data.slip.service}
-          {data.slip.riderVehicle ? ` · Bike ${data.slip.riderVehicle}` : ""} · {data.slip.paymentStatus === "COLLECT" ? "Rider collects cash" : PAY_STATUS_LABEL[data.slip.paymentStatus]}
+          {data.slip.riderVehicle ? ` · Bike ${data.slip.riderVehicle}` : ""} · {data.slip.cod ? "Cash on delivery" : `Paid (${data.slip.paymentMethod})`}
+        </p>
+        <p className="mt-1 text-sm">
+          Rider collects <strong className="tabular-nums">Rs {data.slip.collect}</strong>
+          {!data.slip.cod && " (delivery fare only)"}
         </p>
         <PrintButtons
           className="mt-4"
