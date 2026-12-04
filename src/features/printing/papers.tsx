@@ -44,7 +44,7 @@ export function ReceiptPaper({ data: r, mm }: { data: ReceiptData; mm: 58 | 80 }
       {r.payments.map((p, k) => (
         <Row key={k} l={p.label} r={p.amount} />
       ))}
-      <Row l="Change" r={r.change} />
+      {r.change !== null && <Row l="Change" r={r.change} />}
       <Rule />
       {r.footer && <div style={{ textAlign: "center" }}>{r.footer}</div>}
     </div>
@@ -82,7 +82,29 @@ export function SlipPaper({ data: s, mm }: { data: SlipData; mm: 58 | 80 }) {
       <Row l="Order" r={s.orderNo} bold />
       <Row l="Date" r={s.dateTime} />
       <Row l="Service" r={s.service} />
-      {s.rider && <Row l="Rider" r={s.rider} />}
+      {(s.riderName || s.riderPhone || s.riderVehicle) && (
+        <>
+          <Rule />
+          <div style={{ fontWeight: 700 }}>RIDER</div>
+          {s.riderName && <Row l="Name" r={s.riderName} />}
+          {s.riderPhone && <Row l="Phone" r={s.riderPhone} />}
+          {s.riderVehicle && <Row l="Bike No" r={s.riderVehicle} bold />}
+        </>
+      )}
+      {(s.pickupAddress || s.pickupLocationUrl) && (
+        <>
+          <Rule />
+          <div style={{ fontWeight: 700 }}>PICKUP FROM</div>
+          {s.pickupAddress && <div>{s.pickupAddress}</div>}
+          {s.pickupLocationUrl && (
+            <div style={{ wordBreak: "break-all" }}>
+              <a href={s.pickupLocationUrl} style={{ color: "#000" }}>
+                {s.pickupLocationUrl}
+              </a>
+            </div>
+          )}
+        </>
+      )}
       <Rule />
       <div style={{ fontWeight: 700 }}>DELIVER TO</div>
       <div style={{ fontWeight: 700, fontSize: "1.1em" }}>{s.customerName}</div>
