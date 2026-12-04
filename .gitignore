@@ -15,9 +15,18 @@ coverage/
 android/*
 !android/twa-manifest.json
 !android/README.md
+!android/twa/
+android/twa/**/build/
+android/twa/.gradle/
+android/twa/local.properties
+windows/*.exe
 *.keystore
 *.jks
 *.apk
 *.aab
 *.idsig
 keystore.properties
+
+# Published app downloads (served from /downloads)
+!public/downloads/*.apk
+!public/downloads/*.exe

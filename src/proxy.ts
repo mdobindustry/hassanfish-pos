@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, newNonce } from "@/lib/security/csp";
 
 const SESSION_COOKIE = "hfs_pos_session";
-const PUBLIC = ["/login", "/api/health", "/offline"];
+const PUBLIC = ["/login", "/api/health", "/offline", "/download"];
 
 /** Adds a per-request CSP nonce and sends signed-out visitors to /login (real checks run server-side). */
 export function proxy(request: NextRequest) {

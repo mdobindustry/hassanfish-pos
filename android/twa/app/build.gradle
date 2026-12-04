@@ -1,0 +1,50 @@
+plugins { id 'com.android.application' }
+
+// One place for the app version. The download page reads the same numbers from src/lib/app-release.ts.
+def appVersionCode = 2
+def appVersionName = "1.1.0"
+def host = "pos.hassanfishstore.com"
+
+android {
+    namespace "com.hassanfishstore.pos"
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.hassanfishstore.pos"
+        minSdk 21
+        targetSdk 35
+        versionCode appVersionCode
+        versionName appVersionName
+        resValue "string", "appName", "HFS POS"
+        resValue "string", "launcherName", "HFS POS"
+        resValue "string", "hostName", host
+        resValue "string", "launchUrl", "https://${host}/pos"
+        resValue "string", "assetStatements", """[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://${host}\\"}}]"""
+        resValue "color", "colorPrimary", "#0B2131"
+        resValue "color", "colorPrimaryDark", "#0B2131"
+        resValue "color", "navigationColor", "#0B2131"
+        resValue "color", "backgroundColor", "#0B2131"
+    }
+    // Signing: pass the keystore through environment variables (never committed). See docs/ANDROID_APP.md.
+    signingConfigs {
+        release {
+            storeFile System.getenv("HFS_KEYSTORE") ? file(System.getenv("HFS_KEYSTORE")) : null
+            storePassword System.getenv("HFS_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("HFS_KEY_ALIAS") ?: "hfs-pos"
+            keyPassword System.getenv("HFS_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("HFS_KEYSTORE") ? signingConfigs.release : null
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

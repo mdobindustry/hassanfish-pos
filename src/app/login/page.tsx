@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/guard";
 import { AuthShell } from "@/components/layout/auth-shell";
@@ -14,6 +15,9 @@ export default async function LoginPage() {
       <LoginForm />
       <div className="mt-4 text-center">
         <InstallApp className="text-sm font-semibold text-navy-900 underline" />
+        <p className="mt-2">
+          <Link href="/download" className="text-sm font-semibold text-navy-900 underline">Download App (Android / Windows)</Link>
+        </p>
       </div>
     </AuthShell>
   );

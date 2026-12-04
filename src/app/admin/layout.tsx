@@ -21,6 +21,7 @@ const NAV: (NavItem & { permission: Permission })[] = [
   { href: "/admin/settings", label: "Settings", icon: "settings", permission: "settings.manage", group: "System" },
   { href: "/admin/audit", label: "Audit log", icon: "audit", permission: "audit.view", group: "System" },
   { href: "/admin/data", label: "Data & backup", icon: "settings", permission: "data.manage", group: "System" },
+  { href: "/download", label: "Download App", icon: "content", permission: "admin.view", group: "System" },
 ];
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {

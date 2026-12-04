@@ -43,6 +43,9 @@ export function TillHeader({ user, current }: { user: SessionUser & { branch: No
         <Link href="/pos/printer" aria-current={current === "printer" ? "page" : undefined} className={`${tab} hidden md:block`}>
           Printer
         </Link>
+        <Link href="/download" className={`${tab} hidden xl:block`}>
+          App
+        </Link>
         {user.branchIds.length > 1 && (
           <Link href="/branch" className={`${tab} hidden lg:block`}>
             Branch
