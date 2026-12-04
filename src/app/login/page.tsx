@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/guard";
 import { AuthShell } from "@/components/layout/auth-shell";
 import { LoginForm } from "./login-form";
+import { InstallApp } from "@/components/pwa/install-app";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -11,6 +12,9 @@ export default async function LoginPage() {
   return (
     <AuthShell title="Sign in" subtitle="Staff only. Ask your manager if you do not have an account.">
       <LoginForm />
+      <div className="mt-4 text-center">
+        <InstallApp className="text-sm font-semibold text-navy-900 underline" />
+      </div>
     </AuthShell>
   );
 }

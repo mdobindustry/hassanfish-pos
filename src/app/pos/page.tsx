@@ -6,6 +6,7 @@ import { can, ROLE_LABEL } from "@/lib/permissions";
 import { getTillCatalog } from "@/features/billing/catalog";
 import { getSettings } from "@/features/settings/queries";
 import { Till } from "@/features/billing/components/till";
+import { InstallApp } from "@/components/pwa/install-app";
 
 export const metadata: Metadata = { title: "Till" };
 
@@ -26,6 +27,7 @@ export default async function PosPage() {
           </div>
         </div>
         <nav className="flex shrink-0 items-center gap-1 text-sm">
+          <InstallApp />
           <Link href="/sales" className="rounded-lg px-2.5 py-1.5 hover:bg-white/10">Bills</Link>
           {user.branchIds.length > 1 && <Link href="/branch" className="hidden rounded-lg px-2.5 py-1.5 hover:bg-white/10 sm:block">Branch</Link>}
           {user.role !== "CASHIER" && <Link href="/admin" className="rounded-lg px-2.5 py-1.5 hover:bg-white/10">Admin</Link>}
