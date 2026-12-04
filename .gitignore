@@ -10,3 +10,14 @@ src/generated/
 next-env.d.ts
 .vercel
 coverage/
+
+# Android app (Bubblewrap / TWA): build output and SIGNING KEYS — never commit
+android/*
+!android/twa-manifest.json
+!android/README.md
+*.keystore
+*.jks
+*.apk
+*.aab
+*.idsig
+keystore.properties

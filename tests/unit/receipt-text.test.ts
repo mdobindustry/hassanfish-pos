@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { ascii, escpos, receiptLines, twoCol, wrap, type ReceiptData } from "@/features/printing/receipt-text";
+
+const r: ReceiptData = {
+  storeName: "Hassan Fish Store",
+  branchName: "Lahore Main",
+  branchPhone: "+92 306 0652267",
+  footer: "Thank you for shopping!",
+  receiptNo: "LHR-000123",
+  dateTime: "04-Dec-2026, 5:10 pm",
+  cashier: "Ali",
+  items: [
+    { name: "Rahu Fish", qty: "1.75", unit: "kg", rate: "800", amount: "1,400" },
+    { name: "Chicken Nuggets (21 pcs) with a very long descriptive name", qty: "2", unit: "pkt", rate: "450", amount: "900" },
+  ],
+  subtotal: "2,300",
+  discount: "100",
+  total: "2,200",
+  payments: [{ label: "Cash", amount: "5,000" }],
+  change: "2,800",
+};
+
+describe("thermal receipt text", () => {
+  it("every line fits the paper (32 / 48 characters)", () => {
+    for (const w of [32, 48] as const) for (const l of receiptLines(r, w)) expect(l.text.length).toBeLessThanOrEqual(w);
+  });
+  it("puts amounts at the right edge and wraps long names", () => {
+    expect(twoCol("TOTAL Rs", "2,200", 32)).toBe("TOTAL Rs                   2,200");
+    expect(wrap("Chicken Nuggets (21 pcs) with a very long descriptive name", 32)).toEqual(["Chicken Nuggets (21 pcs) with a", "very long descriptive name"]);
+    const text = receiptLines(r, 32).map((l) => l.text);
+    const fish = text.find((t) => t.startsWith("  1.75kg x 800"))!;
+    expect(fish).toHaveLength(32);
+    expect(fish.endsWith(" 1,400")).toBe(true);
+    expect(text).toContain("Discount                    -100");
+  });
+  it("removes characters the printer cannot print", () => {
+    expect(ascii("رہو Rahu — 1×")).toBe("Rahu - 1x");
+  });
+  it("produces ESC/POS: init first, cut last when asked", () => {
+    const b = escpos(receiptLines(r, 32), { cut: true });
+    expect([...b.slice(0, 2)]).toEqual([0x1b, 0x40]);
+    expect([...b.slice(-4)]).toEqual([0x1d, 0x56, 0x42, 0x00]);
+    expect(b.every((x) => x < 256)).toBe(true);
+  });
+});
+
+describe("delivery slip text", () => {
+  const s = {
+    storeName: "Hassan Fish Store",
+    branchName: "Lahore Main",
+    orderNo: "LHR-D00012",
+    dateTime: "04-Dec-2026, 6:10 pm",
+    service: "Bykea",
+    customerName: "Ayesha Khan",
+    customerPhone: "0300 1234567",
+    receiverPhone: "0321 7654321",
+    address: "House 12, Street 4, Shaukat Town, near the green mosque, Lahore",
+    locationUrl: "https://maps.app.goo.gl/AbCdEf123",
+    items: [{ name: "Rahu Fish", qty: "1.5", unit: "kg", amount: "1,200" }],
+    total: "2,100",
+    paymentStatus: "COLLECT" as const,
+    paymentMethod: "Cash",
+  };
+  it("has customer, phones, address, link, items, amount to collect; fits the paper", async () => {
+    const { slipLines } = await import("@/features/printing/receipt-text");
+    for (const w of [32, 48] as const) {
+      const lines = slipLines(s, w);
+      for (const l of lines) expect(l.text.length).toBeLessThanOrEqual(w);
+      const t = lines.map((l) => l.text).join(" "); // wrapped lines joined back
+      for (const part of ["LHR-D00012", "Bykea", "Ayesha Khan", "0300 1234567", "Receiver: 0321 7654321", "Shaukat Town", "Rahu Fish", "COLLECT Rs 2,100"]) expect(t).toContain(part);
+      expect(lines.map((l) => l.text).join("")).toContain("https://maps.app.goo.gl/AbCdEf123"); // long links wrap mid-word
+      expect(lines.some((l) => l.qr === s.locationUrl)).toBe(true);
+    }
+  });
+  it("encodes the location as an ESC/POS QR code", async () => {
+    const { slipLines } = await import("@/features/printing/receipt-text");
+    const bytes = [...escpos(slipLines(s, 32))];
+    const store = bytes.findIndex((b, i) => b === 0x1d && bytes[i + 1] === 0x28 && bytes[i + 2] === 0x6b && bytes[i + 5] === 0x31 && bytes[i + 6] === 0x50);
+    expect(store).toBeGreaterThan(0);
+    expect(String.fromCharCode(...bytes.slice(store + 8, store + 8 + s.locationUrl.length))).toBe(s.locationUrl);
+  });
+});

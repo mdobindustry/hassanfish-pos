@@ -58,3 +58,71 @@ Browser checks:
 - Phone layout.
 
 Not yet tested: thermal printing (Phase 3), shifts and refunds (Phase 4).
+
+## PWA / mobile / offline (4 Dec 2026, branch `feature/pwa-mobile-app`)
+| Suite | Result |
+|---|---|
+| Unit + integration (Vitest) | **43/43** |
+| `tests/e2e/phase1.mjs` (auth, roles, branches, admin) | 11/11 |
+| `tests/e2e/phase2.mjs` (till), updated for offline behaviour | 13/13 |
+| `tests/e2e/pwa.mjs` (new) | 10/10 |
+| Chrome installability (`Page.getInstallabilityErrors`, `Page.getAppManifest`) | no errors |
+| Lighthouse 12.6 (mobile), `/login` and `/pos` | Performance 97, Accessibility 100, Best Practices 100 each |
+
+New Vitest coverage (inside the 43):
+- Offline sync endpoint, 6 cases: stored once at the time of sale; idempotent under concurrent retries; price differences flagged; archived items accepted; refusals; foreign ids.
+- Device queue, 5 cases: oldest first; offline/401/5xx stop; rejected sales kept as "needs attention"; a lost response is retried without a duplicate.
+- Thermal receipt layout and ESC/POS bytes: 4.
+
+New browser checks (`pwa.mjs`):
+- Manifest, icons, `/sw.js` headers and `assetlinks.json` are public.
+- Installable.
+- The service worker caches the till and the catalogue.
+- No sideways scroll at 380 px.
+- **Offline:** the till opens from cache, a sale is kept and survives a reload, and admin pages are not served from cache.
+- **Back online:** the sale is sent automatically, once, marked offline.
+- HTTP idempotency (two parallel POSTs → one sale) and 401 without a session.
+- Sign-out clears the cache.
+- "New version available – Reload" appears and activates the new worker.
+
+**Not tested here** (needs real devices):
+- Web Bluetooth printing on a physical printer.
+- Camera scanning on a phone.
+- The APK on Android.
+- iPhone "Add to Home Screen".
+
+Lighthouse's only remark is bf-cache, which is intentional: till pages are `no-store`.
+Lighthouse 12 no longer has a PWA category, so installability was checked with Chrome's own API.
+
+## Delivery orders and Print bill (4–5 Dec 2026, branch `feature/delivery-orders`)
+| Suite | Result |
+|---|---|
+| Unit + integration (Vitest) | **52/52** |
+| `tsc --noEmit`, `eslint .` | clean |
+| `tests/e2e/phase1.mjs` | 11/11 |
+| `tests/e2e/phase2.mjs` | 13/13 |
+| `tests/e2e/pwa.mjs` | 10/10 |
+| `tests/e2e/delivery.mjs` (new) | 10/10 |
+
+New coverage:
+- **Integration (7):**
+  - server-side prices and an idempotent create
+  - per-branch numbering
+  - the changed-total check
+  - status and payment timestamps; finished orders locked
+  - branch isolation
+  - pickup location validation
+  - audit log entries
+- **Unit:** rider slip text and ESC/POS QR bytes.
+- **Browser:**
+  - a manager saves the pickup location; a cashier is refused
+  - after a sale, both **View bill** and **Print bill**
+  - delivery order created and stored in the DB
+  - slip content: shop, customer, phones, address, clickable link and QR, items, amount to collect
+  - rider details copied to the clipboard
+  - order page contact and map links, status and payment updates, reprint count
+  - another branch's cashier gets 404
+  - admin list, filters and overview card
+  - 380 px phone layout; saving is blocked offline
+
+In the browser tests `window.print` was replaced by a recorder, which checks what would be printed. **No physical slip or bill was printed** from this environment. Please do one test print on the shop printer.

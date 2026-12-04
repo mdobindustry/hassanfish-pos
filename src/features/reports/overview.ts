@@ -23,7 +23,15 @@ export async function getOverview(branchIds: string[] | null) {
   const cashToday = await db.sale.aggregate({ where: { ...today, payments: { some: { method: "CASH" } } }, _sum: { changeDue: true } });
   const cashPaid = payments.find((p) => p.method === "CASH")?._sum.amount ?? 0;
 
+  const deliveryWhere: Prisma.DeliveryOrderWhereInput = { ...(branchIds && { branchId: { in: branchIds } }), createdAt: { gte: startOfPktDay() }, status: { not: "CANCELLED" } };
+  const [deliveriesToday, deliveriesOpen] = await Promise.all([
+    db.deliveryOrder.aggregate({ where: deliveryWhere, _sum: { grandTotal: true }, _count: true }),
+    db.deliveryOrder.count({ where: { ...(branchIds && { branchId: { in: branchIds } }), status: { in: ["PENDING", "DISPATCHED"] } } }),
+  ]);
+
   return {
+    deliveriesToday: { count: deliveriesToday._count, total: d(deliveriesToday._sum.grandTotal) },
+    deliveriesOpen,
     todaySales: d(todayAgg._sum.grandTotal).minus(d(todayAgg._sum.refundedTotal)),
     todayCount: todayAgg._count,
     totalSales: d(allAgg._sum.grandTotal).minus(d(allAgg._sum.refundedTotal)),

@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth/guard";
 import { can, ROLE_LABEL, type Permission } from "@/lib/permissions";
-import { logoutAction } from "@/features/auth/actions";
+import { LogoutButton } from "@/components/pwa/logout-button";
 import { AdminNav, type NavItem } from "@/components/layout/admin-nav";
 
 const NAV: (NavItem & { permission: Permission })[] = [
   { href: "/admin", label: "Overview", icon: "overview", permission: "admin.view" },
   { href: "/pos", label: "POS Billing", icon: "pos", permission: "pos.sell", group: "Selling" },
   { href: "/admin/sales", label: "Sales", icon: "receipt", permission: "sales.view", group: "Selling" },
+  { href: "/admin/deliveries", label: "Delivery orders", icon: "branches", permission: "delivery.view", group: "Selling" },
   { href: "/admin/products", label: "Products", icon: "products", permission: "product.manage", group: "Catalogue" },
   { href: "/admin/categories", label: "Categories", icon: "categories", permission: "category.manage", group: "Catalogue" },
   { href: "/admin/prices", label: "Branch prices", icon: "content", permission: "branchPrice.edit", group: "Catalogue" },
@@ -25,7 +26,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       <aside className="border-b border-line bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:border-e lg:border-b-0">
         <div className="flex items-center gap-3 px-5 py-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.webp" alt="" width={332} height={240} className="h-10 w-auto" />
+          <img src="/logo-small.webp" alt="" width={155} height={112} className="h-10 w-auto" />
           <div className="min-w-0">
             <p className="truncate font-extrabold text-navy-900">HFS POS</p>
             <p className="text-xs text-muted">Administration</p>
@@ -42,9 +43,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </p>
           <div className="mt-3 flex gap-4">
             <Link href="/account/password" className="font-semibold text-navy-900 hover:underline">Password</Link>
-            <form action={logoutAction}>
-              <button className="font-semibold text-brand-red hover:underline">Sign out</button>
-            </form>
+            <LogoutButton userId={user.id} className="font-semibold text-brand-red hover:underline" />
           </div>
         </div>
       </aside>

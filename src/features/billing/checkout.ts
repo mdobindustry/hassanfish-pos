@@ -4,10 +4,9 @@ import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db/client";
 import { can, type Actor } from "@/lib/permissions";
 import { d, money } from "@/lib/calculations/money";
-import { getSettings } from "@/features/settings/queries";
 import { nextReceiptNo } from "@/features/sales/receipt-number";
-import { computeBill, settle, validQuantity } from "./calc";
-import { effectivePrice } from "./catalog";
+import { settle } from "./calc";
+import { priceBill } from "./price-bill";
 
 export const checkoutSchema = z.object({
   idempotencyKey: z.string().uuid(),
@@ -63,42 +62,9 @@ export async function checkout(actor: Actor, branchId: string, input: unknown): 
     return { ok: true, sale: summary(existing, true) };
   }
 
-  // Load products/variants/branch overrides for every line.
-  const productIds = [...new Set(b.lines.map((l) => l.productId))];
-  const [products, overrides, settings] = await Promise.all([
-    db.product.findMany({ where: { id: { in: productIds } }, include: { variants: true, category: { select: { isActive: true } } } }),
-    db.branchPrice.findMany({ where: { branchId, productId: { in: productIds } } }),
-    getSettings(),
-  ]);
-  const ov = new Map(overrides.map((o) => [`${o.productId}|${o.variantKey}`, o]));
-
-  const lines: { productId: string; variantId: string | null; name: string; nameUr: string | null; unit: Prisma.SaleItemCreateManySaleInput["unit"]; unitLabel: string | null; quantity: string; unitPrice: string }[] = [];
-  for (const l of b.lines) {
-    const p = products.find((x) => x.id === l.productId);
-    if (!p || !p.isActive || p.archivedAt || (p.category && !p.category.isActive)) return { ok: false, error: "An item on the bill is no longer on sale. Remove it and try again." };
-    const v = l.variantId ? p.variants.find((x) => x.id === l.variantId) : null;
-    if (l.variantId && (!v || !v.isActive)) return { ok: false, error: `“${p.name}”: that option is no longer on sale.` };
-    if (!l.variantId && p.variants.some((x) => x.isActive)) return { ok: false, error: `“${p.name}”: choose an option.` };
-    const o = ov.get(`${p.id}|${v?.id ?? ""}`);
-    if (o && !o.isAvailable) return { ok: false, error: `“${p.name}” is marked unavailable at this branch.` };
-    const qty = validQuantity(l.quantity, p.allowDecimal);
-    if (!qty) return { ok: false, error: `“${p.name}”: invalid quantity ${l.quantity}.` };
-    let price = effectivePrice({ branch: o, variant: v, product: p });
-    if (price === null) {
-      if (!l.openPrice || !/^\d{1,9}(\.\d{1,2})?$/.test(l.openPrice) || !d(l.openPrice).greaterThan(0)) return { ok: false, error: `“${p.name}”: enter the price.` };
-      price = money(l.openPrice).toFixed(2);
-    }
-    lines.push({ productId: p.id, variantId: v?.id ?? null, name: v ? `${p.name} — ${v.name}` : p.name, nameUr: p.nameUr, unit: p.unit, unitLabel: p.unit === "CUSTOM" ? p.unitLabel : null, quantity: qty, unitPrice: price });
-  }
-
-  const totals = computeBill(lines, b.discount, { taxPercent: settings.taxPercent, rounding: settings.rounding });
-  if (totals.discount.greaterThan(0)) {
-    if (!can(actor, "discount.apply")) return { ok: false, error: "You are not allowed to give discounts." };
-    if (!can(actor, "discount.override")) {
-      const pct = totals.subtotal.isZero() ? d(0) : totals.discount.times(100).dividedBy(totals.subtotal);
-      if (pct.greaterThan(settings.cashierMaxDiscountPercent)) return { ok: false, error: `Discount above ${settings.cashierMaxDiscountPercent}% needs a manager.` };
-    }
-  }
+  const priced = await priceBill(actor, branchId, b.lines, b.discount);
+  if (!priced.ok) return { ok: false, error: priced.error };
+  const { lines, totals } = priced;
   if (b.expectedTotal !== undefined && !d(b.expectedTotal).equals(totals.grandTotal)) {
     return { ok: false, pricesChanged: true, error: `Prices were updated while this bill was open. New total: Rs ${totals.grandTotal.toFixed(2)}. Check the bill and take payment again.` };
   }

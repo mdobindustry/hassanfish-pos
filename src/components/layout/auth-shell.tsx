@@ -8,7 +8,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
         <div className="mb-6 flex flex-col items-center text-center text-white">
           <span className="rounded-2xl bg-white px-4 py-2 shadow-lg">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.webp" alt="Hassan Fish Store" width={332} height={240} className="h-14 w-auto" />
+            <img src="/logo-small.webp" alt="Hassan Fish Store" width={155} height={112} className="h-14 w-auto" />
           </span>
           <p className="mt-3 text-xs font-bold tracking-[0.2em] text-gold uppercase">Point of Sale</p>
         </div>

@@ -44,3 +44,16 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* In-page printing (bills, rider slips): only the print sheet is printed, the app is hidden. */
+.hfs-print-root {
+  display: none;
+}
+@media print {
+  body.hfs-printing > *:not(.hfs-print-root) {
+    display: none !important;
+  }
+  body.hfs-printing .hfs-print-root {
+    display: block !important;
+  }
+}

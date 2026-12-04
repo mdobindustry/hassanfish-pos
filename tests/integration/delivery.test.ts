@@ -1,0 +1,114 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@/generated/prisma/client";
+import { createDeliveryOrder, setPickupLocation, updateDeliveryOrder } from "@/features/delivery/service";
+import type { Actor } from "@/lib/permissions";
+
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
+const ids: Record<string, string> = {};
+let cashier: Actor;
+let manager: Actor;
+let other: Actor;
+let auditor: Actor;
+
+beforeAll(async () => {
+  await db.$executeRawUnsafe(`TRUNCATE "DeliveryOrder","DeliveryOrderItem","Sale","AuditLog","BranchPrice","ProductBarcode","ProductVariant","Product","Category","UserBranch","User","Branch","Setting" CASCADE`);
+  ids.lhr = (await db.branch.create({ data: { code: "LHR", name: "Lahore", city: "Lahore" } })).id;
+  ids.fsd = (await db.branch.create({ data: { code: "FSD", name: "Faisalabad", city: "Faisalabad" } })).id;
+  const mk = async (username: string, role: "CASHIER" | "BRANCH_MANAGER" | "AUDITOR", branch: string) => (await db.user.create({ data: { username, name: username, role, passwordHash: "x", branches: { create: [{ branchId: branch }] } } })).id;
+  cashier = { id: await mk("ali", "CASHIER", ids.lhr), role: "CASHIER", branchIds: [ids.lhr] };
+  manager = { id: await mk("sana", "BRANCH_MANAGER", ids.lhr), role: "BRANCH_MANAGER", branchIds: [ids.lhr] };
+  other = { id: await mk("bilal", "CASHIER", ids.fsd), role: "CASHIER", branchIds: [ids.fsd] };
+  auditor = { id: await mk("audit", "AUDITOR", ids.lhr), role: "AUDITOR", branchIds: [ids.lhr] };
+  ids.fish = (await db.product.create({ data: { code: "RAHU", name: "Rahu Fish", unit: "KG", price: "800", allowDecimal: true } })).id;
+  ids.nug = (await db.product.create({ data: { code: "NUG", name: "Nuggets", unit: "PACKET", price: "450" } })).id;
+});
+afterAll(() => db.$disconnect());
+
+const order = (over: Record<string, unknown> = {}, customer: Record<string, unknown> = {}) => ({
+  idempotencyKey: randomUUID(),
+  lines: [
+    { productId: ids.fish, variantId: null, quantity: "1.5", openPrice: "1" },
+    { productId: ids.nug, variantId: null, quantity: "2", openPrice: null },
+  ],
+  discount: null,
+  customer: {
+    customerName: "Ayesha Khan",
+    customerPhone: "0300 1234567",
+    receiverPhone: "",
+    address: "House 12, Street 4, Shaukat Town, Lahore",
+    locationUrl: "https://maps.app.goo.gl/AbCdEf123",
+    service: "BYKEA",
+    paymentMethod: "CASH",
+    paymentStatus: "COLLECT",
+    ...customer,
+  },
+  ...over,
+});
+
+describe("delivery orders", () => {
+  it("saves customer, location, service, payment and items with server prices; numbered per branch", async () => {
+    const r = await createDeliveryOrder(cashier, ids.lhr, order());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.order.orderNo).toBe("LHR-D00001");
+    expect(r.order.grandTotal).toBe("2100.00"); // 1.5×800 + 2×450; the till's price is ignored
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id }, include: { items: { orderBy: { sortOrder: "asc" } } } });
+    expect(row).toMatchObject({ customerName: "Ayesha Khan", customerPhone: "0300 1234567", service: "BYKEA", paymentStatus: "COLLECT", status: "PENDING", locationUrl: "https://maps.app.goo.gl/AbCdEf123" });
+    expect(row.items.map((i) => [i.name, i.quantity.toFixed(3), i.lineTotal.toFixed(2)])).toEqual([["Rahu Fish", "1.500", "1200.00"], ["Nuggets", "2.000", "900.00"]]);
+    expect(await db.auditLog.count({ where: { action: "delivery.create", entityId: row.id } })).toBe(1);
+  });
+
+  it("the same key never creates a second order (double tap, concurrent retries)", async () => {
+    const o = order();
+    const rs = await Promise.all([createDeliveryOrder(cashier, ids.lhr, o), createDeliveryOrder(cashier, ids.lhr, o), createDeliveryOrder(cashier, ids.lhr, o)]);
+    expect(new Set(rs.map((r) => (r.ok ? r.order.orderNo : r.error))).size).toBe(1);
+    expect(await db.deliveryOrder.count({ where: { idempotencyKey: o.idempotencyKey } })).toBe(1);
+  });
+
+  it("validates customer details and location links", async () => {
+    for (const bad of [{ customerName: "" }, { customerPhone: "abc" }, { address: "x" }, { locationUrl: "javascript:alert(1)" }, { locationUrl: "maps.google.com" }, { service: "OTHER" }, { riderPhone: "12" }]) {
+      const r = await createDeliveryOrder(cashier, ids.lhr, order({}, bad));
+      expect(r.ok, JSON.stringify(bad)).toBe(false);
+    }
+    const ok = await createDeliveryOrder(cashier, ids.lhr, order({}, { service: "OTHER", serviceOther: "Careem Box", locationUrl: "", receiverPhone: "+92 321 7654321" }));
+    expect(ok.ok).toBe(true);
+  });
+
+  it("branch scope: another branch's cashier and auditors cannot create; discount rules apply", async () => {
+    expect((await createDeliveryOrder(other, ids.lhr, order())).ok).toBe(false);
+    expect((await createDeliveryOrder(auditor, ids.lhr, order())).ok).toBe(false);
+    expect((await createDeliveryOrder(cashier, ids.lhr, order({ discount: { type: "AMOUNT", value: "100" } }))).ok).toBe(false);
+    const m = await createDeliveryOrder(manager, ids.lhr, order({ discount: { type: "AMOUNT", value: "100" } }));
+    expect(m.ok && m.order.grandTotal).toBe("2000.00");
+    const changed = await createDeliveryOrder(cashier, ids.lhr, order({ expectedTotal: "1.00" }));
+    expect(!changed.ok && changed.pricesChanged).toBe(true);
+  });
+
+  it("status, rider and payment updates; finished orders are locked; other branches refused", async () => {
+    const r = await createDeliveryOrder(cashier, ids.lhr, order());
+    if (!r.ok) throw new Error(r.error);
+    expect((await updateDeliveryOrder(cashier, r.order.id, { riderName: "Imran", riderPhone: "0333 1112223", status: "DISPATCHED" })).ok).toBe(true);
+    expect((await updateDeliveryOrder(other, r.order.id, { status: "DELIVERED" })).ok).toBe(false);
+    expect((await updateDeliveryOrder(cashier, r.order.id, { status: "DELIVERED", paymentStatus: "PAID" })).ok).toBe(true);
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id } });
+    expect(row).toMatchObject({ status: "DELIVERED", paymentStatus: "PAID", riderName: "Imran" });
+    expect(row.dispatchedAt && row.deliveredAt && row.paidAt).toBeTruthy();
+    expect((await updateDeliveryOrder(cashier, r.order.id, { status: "CANCELLED" })).ok).toBe(false);
+  });
+
+  it("pickup location: managers for their branch only; cashiers cannot; links validated", async () => {
+    expect((await setPickupLocation(cashier, ids.lhr, "https://maps.app.goo.gl/shop")).ok).toBe(false);
+    expect((await setPickupLocation(manager, ids.fsd, "https://maps.app.goo.gl/shop")).ok).toBe(false);
+    expect((await setPickupLocation(manager, ids.lhr, "not a link")).ok).toBe(false);
+    expect((await setPickupLocation(manager, ids.lhr, "https://maps.app.goo.gl/shop")).ok).toBe(true);
+    expect((await db.branch.findUniqueOrThrow({ where: { id: ids.lhr } })).pickupLocationUrl).toBe("https://maps.app.goo.gl/shop");
+  });
+
+  it("delivery numbers are independent of receipt numbers and unique under load", async () => {
+    const rs = await Promise.all(Array.from({ length: 10 }, () => createDeliveryOrder(cashier, ids.lhr, order())));
+    expect(new Set(rs.map((r) => (r.ok ? r.order.orderNo : ""))).size).toBe(10);
+    expect((await db.branch.findUniqueOrThrow({ where: { id: ids.lhr } })).receiptCounter).toBe(0);
+  });
+});

@@ -22,7 +22,11 @@ export type Permission =
   | "reports.view" // scoped
   | "settings.manage"
   | "audit.view"
-  | "admin.view";
+  | "admin.view"
+  | "delivery.create" // scoped: take delivery orders
+  | "delivery.view" // scoped
+  | "delivery.update" // scoped: status, rider, payment status, slip printing
+  | "branch.location"; // scoped: shop pickup location for riders
 
 const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   SUPER_ADMIN: new Set<Permission>([
@@ -44,6 +48,10 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "settings.manage",
     "audit.view",
     "admin.view",
+    "delivery.create",
+    "delivery.view",
+    "delivery.update",
+    "branch.location",
   ]),
   BRANCH_MANAGER: new Set<Permission>([
     "pos.sell",
@@ -59,9 +67,13 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "printer.manage",
     "reports.view",
     "admin.view",
+    "delivery.create",
+    "delivery.view",
+    "delivery.update",
+    "branch.location",
   ]),
-  CASHIER: new Set<Permission>(["pos.sell", "sales.view", "discount.apply", "receipt.reprint"]),
-  AUDITOR: new Set<Permission>(["sales.view", "reports.view", "audit.view", "admin.view"]),
+  CASHIER: new Set<Permission>(["pos.sell", "sales.view", "discount.apply", "receipt.reprint", "delivery.create", "delivery.view", "delivery.update"]),
+  AUDITOR: new Set<Permission>(["sales.view", "reports.view", "audit.view", "admin.view", "delivery.view"]),
 };
 
 /** Permissions limited to the user's assigned branches (unless Super Admin). */
@@ -76,6 +88,10 @@ const BRANCH_SCOPED = new Set<Permission>([
   "printer.manage",
   "reports.view",
   "user.manage",
+  "delivery.create",
+  "delivery.view",
+  "delivery.update",
+  "branch.location",
 ]);
 
 export type Actor = { id: string; role: Role; branchIds: string[] };
