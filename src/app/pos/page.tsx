@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireTill } from "@/lib/auth/guard";
-import { logoutAction } from "@/features/auth/actions";
+import { LogoutButton } from "@/components/pwa/logout-button";
 import { can, ROLE_LABEL } from "@/lib/permissions";
 import { getTillCatalog } from "@/features/billing/catalog";
 import { getSettings } from "@/features/settings/queries";
@@ -31,23 +31,17 @@ export default async function PosPage() {
           <Link href="/sales" className="rounded-lg px-2.5 py-1.5 hover:bg-white/10">Bills</Link>
           {user.branchIds.length > 1 && <Link href="/branch" className="hidden rounded-lg px-2.5 py-1.5 hover:bg-white/10 sm:block">Branch</Link>}
           {user.role !== "CASHIER" && <Link href="/admin" className="rounded-lg px-2.5 py-1.5 hover:bg-white/10">Admin</Link>}
-          <form action={logoutAction}>
-            <button className="rounded-lg bg-white/10 px-2.5 py-1.5 font-semibold hover:bg-white/20">Sign out</button>
-          </form>
+          <LogoutButton userId={user.id} className="rounded-lg bg-white/10 px-2.5 py-1.5 font-semibold hover:bg-white/20" />
         </nav>
       </header>
       <Till
         items={items}
         categories={categories}
+        userId={user.id}
+        branchId={user.branch.id}
         storageKey={`hfs-pos:bill:${user.id}:${user.branch.id}`}
-        config={{
-          taxPercent: settings.taxPercent,
-          taxLabel: settings.taxLabel,
-          rounding: settings.rounding,
-          cashierMaxDiscountPercent: settings.cashierMaxDiscountPercent,
-          canDiscount: can(user, "discount.apply") && (can(user, "discount.override") || settings.cashierMaxDiscountPercent > 0),
-          canOverrideDiscount: can(user, "discount.override"),
-        }}
+        settings={{ taxPercent: settings.taxPercent, taxLabel: settings.taxLabel, rounding: settings.rounding, cashierMaxDiscountPercent: settings.cashierMaxDiscountPercent }}
+        perms={{ canApplyDiscount: can(user, "discount.apply"), canOverrideDiscount: can(user, "discount.override") }}
       />
     </div>
   );

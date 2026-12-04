@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { checkoutAction } from "@/features/billing/actions";
 import { computeBill, settle, validQuantity, type BillDiscount, type PayLine } from "@/features/billing/calc";
 import type { SaleSummary } from "@/features/billing/checkout";
 import type { TillCategory, TillItem } from "@/features/billing/catalog";
 import { d, formatQty, formatRs, type Decimal } from "@/lib/calculations/money";
 import type { RoundingRule } from "@/lib/calculations/money";
+import { idbStore, memoryStore, QUEUE_EVENT, syncPending, type QueuedSale, type SaleStore } from "@/features/offline/queue";
+import { CameraScanButton } from "./camera-scanner";
 
 type Line = { id: string; item: TillItem; quantity: string; openPrice: string | null };
 type Saved = { lines: { itemKey: string; quantity: string; openPrice: string | null }[]; discount: BillDiscount; key: string; paying: boolean };
-type Config = { taxPercent: number; rounding: RoundingRule; cashierMaxDiscountPercent: number; canDiscount: boolean; canOverrideDiscount: boolean; taxLabel: string };
+type Settings = { taxPercent: number; rounding: RoundingRule; cashierMaxDiscountPercent: number; taxLabel: string };
+type Perms = { canApplyDiscount: boolean; canOverrideDiscount: boolean };
+type Done = { kind: "online"; sale: SaleSummary } | { kind: "offline"; ref: string; total: string; change: string };
 
 const METHODS: { key: PayLine["method"]; label: string }[] = [
   { key: "CASH", label: "Cash" },
@@ -24,8 +27,47 @@ const uuid = () => crypto.randomUUID();
 /** User typing can be "1." or "." — treat anything not yet a number as 0 instead of throwing. */
 const num = (v: string | null | undefined) => (v && /^\d+(\.\d+)?$/.test(v) ? v : "0");
 
-export function Till({ items, categories, config, storageKey }: { items: TillItem[]; categories: TillCategory[]; config: Config; storageKey: string }) {
-  const router = useRouter();
+export function Till({
+  items: initialItems,
+  categories: initialCategories,
+  settings: initialSettings,
+  perms,
+  userId,
+  branchId,
+  storageKey,
+}: {
+  items: TillItem[];
+  categories: TillCategory[];
+  settings: Settings;
+  perms: Perms;
+  userId: string;
+  branchId: string;
+  storageKey: string;
+}) {
+  // Catalogue: from the page, then refreshed from /api/pos/catalog (served from the service-worker copy when offline).
+  const [catalog, setCatalog] = useState({ items: initialItems, categories: initialCategories, settings: initialSettings });
+  const { items, categories } = catalog;
+  const config = useMemo(
+    () => ({
+      ...catalog.settings,
+      canDiscount: perms.canApplyDiscount && (perms.canOverrideDiscount || catalog.settings.cashierMaxDiscountPercent > 0),
+      canOverrideDiscount: perms.canOverrideDiscount,
+    }),
+    [catalog.settings, perms],
+  );
+  const loadCatalog = useCallback(async () => {
+    try {
+      const r = await fetch("/api/pos/catalog", { cache: "no-store", credentials: "same-origin" });
+      if (!r.ok) return false;
+      const j = await r.json();
+      if (j.userId !== userId || j.branchId !== branchId) return false;
+      setCatalog({ items: j.items, categories: j.categories, settings: j.settings });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [userId, branchId]);
+
   const byKey = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
   const byBarcode = useMemo(() => {
     const m = new Map<string, TillItem>();
@@ -45,7 +87,7 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
   const [editing, setEditing] = useState<{ item: TillItem; lineId?: string; quantity: string; openPrice: string } | null>(null);
   const [modal, setModal] = useState<"discount" | "pay" | null>(null);
   const [mobileCart, setMobileCart] = useState(false);
-  const [done, setDone] = useState<SaleSummary | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   const [online, setOnline] = useState(true);
   const [restored, setRestored] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -103,6 +145,65 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
       window.removeEventListener("offline", on);
     };
   }, []);
+  // ── Offline queue: sales saved on this device, sent automatically when back online ──
+  const store = useMemo<SaleStore>(() => (typeof indexedDB !== "undefined" ? idbStore() : memoryStore()), []);
+  const [queue, setQueue] = useState<QueuedSale[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [showQueue, setShowQueue] = useState(false);
+  const syncLock = useRef(false);
+  const refreshQueue = useCallback(async () => {
+    try {
+      setQueue((await store.all()).filter((s) => s.userId === userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+    } catch {
+      /* IndexedDB blocked */
+    }
+  }, [store, userId]);
+  const syncNow = useCallback(
+    async (includeFailed = false) => {
+      if (syncLock.current) return;
+      syncLock.current = true;
+      setSyncing(true);
+      try {
+        const run = () => syncPending(store, userId, (u, init) => fetch(u, init), { includeFailed });
+        // One tab at a time (several open tabs must not send the same sale in parallel; the server would still dedupe).
+        const out = navigator.locks ? await navigator.locks.request("hfs-pos-sync", run) : await run();
+        if (out.synced.length) setNotice({ tone: "info", text: `${out.synced.length} offline sale(s) sent: ${out.synced.map((s) => s.receiptNo).join(", ")}` });
+        if (out.stopped === "signed-out") setNotice({ tone: "error", text: "Sign in again to send the offline sales." });
+        if (out.synced.length) void loadCatalog();
+      } finally {
+        syncLock.current = false;
+        setSyncing(false);
+        void refreshQueue();
+      }
+    },
+    [store, userId, refreshQueue, loadCatalog],
+  );
+  // Reading the device queue / starting a sync are effects by nature (browser-only APIs).
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    void refreshQueue();
+    if (navigator.onLine) {
+      void loadCatalog();
+      void syncNow();
+    }
+    const onOnline = () => {
+      void loadCatalog();
+      void syncNow();
+    };
+    const onQueue = () => void refreshQueue();
+    window.addEventListener("online", onOnline);
+    window.addEventListener(QUEUE_EVENT, onQueue);
+    const timer = window.setInterval(() => navigator.onLine && void syncNow(), 60_000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener(QUEUE_EVENT, onQueue);
+      window.clearInterval(timer);
+    };
+  }, [refreshQueue, syncNow, loadCatalog]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+  const pendingCount = queue.filter((q) => q.status === "pending").length;
+  const failedCount = queue.length - pendingCount;
+
   useEffect(() => {
     if (lines.length === 0) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -126,6 +227,29 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
     [live, discount, config],
   );
   const itemCount = lines.length;
+
+  /** Keeps a finished sale on this device; it is sent by syncNow. */
+  const saveOffline = async (payments: PayLine[]) => {
+    const payload = {
+      id: billKey,
+      branchId,
+      soldAt: new Date().toISOString(),
+      lines: live.map((l) => ({ productId: l.item.productId, variantId: l.item.variantId, quantity: l.quantity, unitPrice: d(l.item.price ?? l.openPrice ?? "0").toFixed(2) })),
+      discount,
+      taxPercent: config.taxPercent,
+      rounding: config.rounding,
+      payments: payments.map((p) => ({ ...p, amount: d(p.amount).toFixed(2) })),
+      grandTotal: totals.grandTotal.toFixed(2),
+    };
+    const pay = settle(totals.grandTotal, payments);
+    const change = pay.ok ? pay.change.toFixed(2) : "0.00";
+    await store.put({ id: billKey, userId, branchId, createdAt: payload.soldAt, payload, display: { total: payload.grandTotal, items: lines.length, change }, status: "pending", attempts: 0 });
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {}
+    setDone({ kind: "offline", ref: billKey.slice(0, 8).toUpperCase(), total: payload.grandTotal, change });
+  };
+
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -173,26 +297,33 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
   };
 
   // Barcode scanners type very fast and end with Enter. Catch scans even when the search box is not focused.
+  // The buffer lives outside renders (the till re-renders while a scan is arriving, e.g. on sync).
+  const scan = useRef({ buf: "", last: 0 });
+  const onScanned = useRef<(code: string) => void>(() => {});
   useEffect(() => {
-    let buf = "";
-    let last = 0;
+    onScanned.current = (code) => {
+      const hit = findByCode(code);
+      if (hit) addItem(hit);
+      else setNotice({ tone: "error", text: `Unknown barcode ${code}.` });
+    };
+  });
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.closest("input, textarea, select, [role=dialog]")) return;
+      const st = scan.current;
       const now = Date.now();
-      if (now - last > 60) buf = "";
-      last = now;
-      if (e.key === "Enter" && buf.length >= 4) {
-        const hit = findByCode(buf);
-        if (hit) addItem(hit);
-        else setNotice({ tone: "error", text: `Unknown barcode ${buf}.` });
-        buf = "";
+      if (now - st.last > 100) st.buf = ""; // scanners type fast; people do not
+      st.last = now;
+      if (e.key === "Enter" && st.buf.length >= 4) {
+        onScanned.current(st.buf);
+        st.buf = "";
         e.preventDefault();
-      } else if (e.key.length === 1) buf += e.key;
+      } else if (e.key.length === 1) st.buf += e.key;
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   // Keyboard shortcuts (desktop): F2 search, F4 discount, F9 pay, Esc close.
   useEffect(() => {
@@ -230,12 +361,12 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
     setTimeout(() => searchRef.current?.focus(), 50);
   };
 
-  if (done) return <DoneScreen sale={done} onNew={newBill} />;
+  if (done) return <DoneScreen done={done} onNew={newBill} />;
 
   return (
     <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_400px]">
       {/* ── Products ── */}
-      <section className="flex min-h-0 flex-col" aria-label="Products">
+      <section className="flex min-h-0 flex-col" aria-label="Products" data-till-ready={restored ? "1" : undefined}>
         <div className="space-y-2 border-b border-line bg-white p-3">
           <div className="flex gap-2">
             <label className="relative flex-1">
@@ -261,7 +392,20 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
                 autoComplete="off"
               />
             </label>
-            <button type="button" onClick={() => router.refresh()} title="Reload products and prices" className="grid h-12 w-12 place-items-center rounded-xl border border-line bg-white text-navy-900 hover:bg-navy-100" aria-label="Reload products and prices">
+            <CameraScanButton
+              onCode={(code) => {
+                const hit = findByCode(code);
+                if (hit) addItem(hit);
+                else setNotice({ tone: "error", text: `Unknown barcode ${code}. Check the product in Admin → Products.` });
+              }}
+            />
+            <button
+              type="button"
+              onClick={async () => setNotice((await loadCatalog()) ? { tone: "info", text: "Products and prices updated." } : { tone: "error", text: "Could not update now (offline?). Using the saved list." })}
+              title="Reload products and prices"
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-line bg-white text-navy-900 hover:bg-navy-100"
+              aria-label="Reload products and prices"
+            >
               ↻
             </button>
           </div>
@@ -278,6 +422,24 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
                 {c.name}
               </button>
             ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold" aria-live="polite">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${online ? "bg-emerald-50 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
+              <span aria-hidden className={`size-2 rounded-full ${online ? "bg-emerald-500" : "bg-amber-500"}`} />
+              {online ? "Online" : "Offline — sales are kept on this device"}
+            </span>
+            {queue.length > 0 && (
+              <button type="button" onClick={() => setShowQueue(true)} className={`rounded-full px-2.5 py-1 ${failedCount ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>
+                {pendingCount > 0 && `${pendingCount} not synced`}
+                {pendingCount > 0 && failedCount > 0 && " · "}
+                {failedCount > 0 && `${failedCount} need attention`}
+              </button>
+            )}
+            {queue.length > 0 && online && (
+              <button type="button" disabled={syncing} onClick={() => void syncNow(true)} className="rounded-full bg-navy-900 px-3 py-1 text-white disabled:opacity-50">
+                {syncing ? "Syncing…" : "Sync now"}
+              </button>
+            )}
           </div>
           {notice && (
             <p role={notice.tone === "error" ? "alert" : "status"} className={`rounded-lg px-3 py-2 text-sm font-medium ${notice.tone === "error" ? "bg-red-50 text-red-800" : "bg-sky-50 text-sky-900"}`}>
@@ -392,11 +554,7 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
         </div>
       )}
 
-      {!online && (
-        <div role="alert" className="fixed inset-x-0 top-0 z-50 bg-amber-500 px-4 py-2 text-center text-sm font-bold text-black">
-          No internet connection. You can keep adding items, but bills cannot be saved until the connection is back.
-        </div>
-      )}
+      {showQueue && <QueueDialog queue={queue} online={online} syncing={syncing} onSync={() => void syncNow(true)} onClose={() => setShowQueue(false)} />}
 
       {editing && (
         <QtyDialog
@@ -430,23 +588,35 @@ export function Till({ items, categories, config, storageKey }: { items: TillIte
           online={online}
           onClose={() => setModal(null)}
           onConfirm={async (payments) => {
+            if (!navigator.onLine) {
+              await saveOffline(payments);
+              return null;
+            }
             persist(true);
-            const res = await checkoutAction({
+            let res;
+            try {
+              res = await checkoutAction({
               idempotencyKey: billKey,
               lines: live.map((l) => ({ productId: l.item.productId, variantId: l.item.variantId, quantity: l.quantity, openPrice: l.item.price === null ? l.openPrice : null })),
               discount,
               payments,
               expectedTotal: totals.grandTotal.toFixed(2),
-            });
+              });
+            } catch {
+              // No answer from the server (connection dropped). Keep the sale on the device; the
+              // server is idempotent on this bill's id, so if it was in fact saved it is not saved twice.
+              await saveOffline(payments);
+              return null;
+            }
             if (res.ok) {
               try {
                 localStorage.removeItem(storageKey);
               } catch {}
-              setDone(res.sale);
+              setDone({ kind: "online", sale: res.sale });
               return null;
             }
             persist(false);
-            if (res.pricesChanged) router.refresh();
+            if (res.pricesChanged) void loadCatalog();
             return res.error;
           }}
         />
@@ -611,7 +781,7 @@ function PayDialog({ total, online, onClose, onConfirm }: { total: Decimal; onli
         const err = await onConfirm(payments);
         if (err) setError(err);
       } catch {
-        setError("Not saved — the server could not be reached. Check the internet and press Confirm again. It will not be saved twice.");
+        setError("Not saved — something went wrong on this device. Press Confirm again; the sale will not be saved twice.");
       }
     });
 
@@ -668,14 +838,15 @@ function PayDialog({ total, online, onClose, onConfirm }: { total: Decimal; onli
       <p className="mt-2 text-xs text-muted">Card, bank and wallet payments are recorded as told by the customer; they are not verified electronically.</p>
       {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{error}</p>}
       {!check.ok && !error && <p className="mt-3 text-sm font-semibold text-brand-red">{check.reason}</p>}
-      <button type="button" disabled={!check.ok || pending || !online} onClick={confirm} className="mt-4 h-14 w-full rounded-xl bg-brand-red text-lg font-extrabold text-white disabled:opacity-40">
-        {pending ? "Saving…" : !online ? "Offline — cannot save" : "Confirm sale"}
+      {!online && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">No internet: the sale is kept on this device and sent automatically later.</p>}
+      <button type="button" disabled={!check.ok || pending} onClick={confirm} className="mt-4 h-14 w-full rounded-xl bg-brand-red text-lg font-extrabold text-white disabled:opacity-40">
+        {pending ? "Saving…" : online ? "Confirm sale" : "Save sale offline"}
       </button>
     </Dialog>
   );
 }
 
-function DoneScreen({ sale, onNew }: { sale: SaleSummary; onNew: () => void }) {
+function DoneScreen({ done, onNew }: { done: Done; onNew: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" || e.key === "F9") onNew();
@@ -683,22 +854,59 @@ function DoneScreen({ sale, onNew }: { sale: SaleSummary; onNew: () => void }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onNew]);
+  const offline = done.kind === "offline";
+  const total = offline ? done.total : done.sale.grandTotal;
+  const change = offline ? done.change : done.sale.changeDue;
   return (
     <div className="grid flex-1 place-items-center p-6">
-      <div role="status" className="w-full max-w-sm rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-[var(--shadow-card)]">
-        <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-600 text-2xl text-white">✓</span>
-        <p className="mt-3 text-lg font-bold text-navy-900">Sale saved</p>
-        <p className="font-mono text-sm text-muted">{sale.receiptNo}</p>
-        <p className="mt-4 text-sm text-muted">Total</p>
-        <p className="text-3xl font-extrabold tabular-nums">{formatRs(sale.grandTotal)}</p>
-        {d(sale.changeDue).greaterThan(0) && (
-          <p className="mt-3 rounded-xl bg-amber-50 py-3 text-xl font-extrabold text-amber-900">Change: {formatRs(sale.changeDue)}</p>
+      <div role="status" className={`w-full max-w-sm rounded-2xl border bg-white p-6 text-center shadow-[var(--shadow-card)] ${offline ? "border-amber-300" : "border-emerald-200"}`}>
+        <span aria-hidden className={`mx-auto grid size-14 place-items-center rounded-full text-2xl text-white ${offline ? "bg-amber-500" : "bg-emerald-600"}`}>{offline ? "⇅" : "✓"}</span>
+        <p className="mt-3 text-lg font-bold text-navy-900">{offline ? "Sale saved on this device" : "Sale saved"}</p>
+        {offline ? (
+          <p className="text-sm text-muted">
+            Ref <span className="font-mono">{done.ref}</span> · pending sync. The receipt number is given when it reaches the server.
+          </p>
+        ) : (
+          <p className="font-mono text-sm text-muted">{done.sale.receiptNo}</p>
         )}
-        <a href={`/sales/${sale.id}`} className="mt-4 block text-sm font-semibold text-navy-900 underline">View receipt</a>
+        <p className="mt-4 text-sm text-muted">Total</p>
+        <p className="text-3xl font-extrabold tabular-nums">{formatRs(total)}</p>
+        {d(change).greaterThan(0) && <p className="mt-3 rounded-xl bg-amber-50 py-3 text-xl font-extrabold text-amber-900">Change: {formatRs(change)}</p>}
+        {!offline && (
+          <a href={`/sales/${done.sale.id}`} className="mt-4 block text-sm font-semibold text-navy-900 underline">
+            View / print receipt
+          </a>
+        )}
         <button type="button" autoFocus onClick={onNew} className="mt-4 h-14 w-full rounded-xl bg-navy-900 text-lg font-bold text-white">
           New bill (Enter)
         </button>
       </div>
     </div>
+  );
+}
+
+function QueueDialog({ queue, online, syncing, onSync, onClose }: { queue: QueuedSale[]; online: boolean; syncing: boolean; onSync: () => void; onClose: () => void }) {
+  return (
+    <Dialog title="Sales on this device" onClose={onClose}>
+      <p className="text-sm text-muted">Made without internet. They are sent automatically when the connection is back; nothing is sent twice.</p>
+      <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
+        {queue.map((q) => (
+          <li key={q.id} className="px-3 py-2 text-sm">
+            <div className="flex justify-between gap-2">
+              <span className="font-mono">{q.id.slice(0, 8).toUpperCase()}</span>
+              <span className="font-semibold tabular-nums">{formatRs(q.display.total)}</span>
+            </div>
+            <div className="flex justify-between gap-2 text-xs text-muted">
+              <span>{new Date(q.createdAt).toLocaleString("en-PK", { timeZone: "Asia/Karachi" })} · {q.display.items} item(s)</span>
+              <span className={q.status === "failed" ? "font-semibold text-brand-red" : ""}>{q.status === "failed" ? "Needs attention" : "Pending"}</span>
+            </div>
+            {q.error && <p className="mt-1 text-xs font-semibold text-brand-red">{q.error} — show this to a manager.</p>}
+          </li>
+        ))}
+      </ul>
+      <button type="button" disabled={!online || syncing} onClick={onSync} className="mt-4 h-12 w-full rounded-xl bg-navy-900 font-bold text-white disabled:opacity-40">
+        {syncing ? "Syncing…" : online ? "Sync now" : "Waiting for internet"}
+      </button>
+    </Dialog>
   );
 }

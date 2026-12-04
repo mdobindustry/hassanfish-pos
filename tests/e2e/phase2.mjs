@@ -17,6 +17,7 @@ const step = async (name, fn) => {
   } catch (e) {
     fail++;
     console.log(`FAIL  ${name}  ${String(e.message).split("\n")[0]}`);
+    if (process.env.E2E_SHOTS && globalThis.__till) await globalThis.__till.screenshot({ path: `${process.env.E2E_SHOTS}/fail-${fail}.png` }).catch(() => {});
   }
 };
 const ok = (c, m) => { if (!c) throw new Error(m); };
@@ -90,14 +91,18 @@ await step("admin: create cashier for LHR", async () => {
 
 const ctx = await b.newContext({ viewport: { width: 1366, height: 900 } });
 const till = await ctx.newPage();
+globalThis.__till = till;
 till.on("dialog", (d) => d.accept());
 await login(till, "ali", "Temp-pass-1");
 await changePw(till, "Temp-pass-1", "Ali-own-pass-9");
 const total = () => till.locator("section[aria-label='Current bill'] .text-3xl").innerText();
+/** The till is interactive once it has hydrated and restored any saved bill. */
+const ready = (page = till) => page.waitForSelector("[data-till-ready]", { timeout: 20000 });
 
 let firstReceipt = "";
 await step("scan fish barcode → weight 1.75 kg → Rs 1,400; search nuggets ×2 → total Rs 2,300", async () => {
   ok(till.url().endsWith("/pos"), till.url());
+  await ready();
   await till.locator("body").click({ position: { x: 5, y: 300 } });
   await till.keyboard.type("8961234500017", { delay: 5 });
   await till.keyboard.press("Enter");
@@ -113,6 +118,7 @@ await step("scan fish barcode → weight 1.75 kg → Rs 1,400; search nuggets ×
 
 await step("refresh restores the unfinished bill", async () => {
   await till.reload();
+  await ready();
   await till.waitForSelector("text=Unfinished bill restored");
   ok((await total()) === "Rs 2,300", await total());
 });
@@ -121,7 +127,7 @@ await step("cashier cannot give a discount (limit 0 %)", async () => {
   ok(await till.locator("button:has-text('Discount')").isDisabled(), "discount disabled");
 });
 
-await step("connection drops after the server saved: retry returns the same sale (saved once)", async () => {
+await step("connection drops after the server saved: kept on the device, then synced as the same single sale", async () => {
   await till.click("button:has-text('Pay')");
   await till.fill("[role=dialog] input[aria-label=Amount]", "5000");
   ok((await till.locator("[role=dialog]").innerText()).includes("Rs 2,700"), "change shown");
@@ -135,22 +141,27 @@ await step("connection drops after the server saved: retry returns the same sale
     return route.continue();
   });
   await till.click("button:has-text('Confirm sale')");
-  await till.waitForSelector("text=Not saved — the server could not be reached");
-  await till.unroute("**/pos");
-  await till.click("button:has-text('Confirm sale')");
-  await till.waitForSelector("text=Sale saved");
-  firstReceipt = (await till.locator("[role=status] .font-mono").innerText()).trim();
-  ok(firstReceipt === "LHR-000001", firstReceipt);
+  await till.waitForSelector("text=Sale saved on this device");
   ok((await till.locator("[role=status]").innerText()).includes("Change: Rs 2,700"), "change");
+  await till.unroute("**/pos");
+  await till.click("button:has-text('New bill')");
+  // Auto-sync on load/online: the server answers with the sale it already has.
+  await till.reload();
+  await ready();
+  await till.waitForSelector("text=offline sale(s) sent: LHR-000001", { timeout: 20000 });
+  firstReceipt = "LHR-000001";
   const n = await sql(`SELECT count(*)::int AS n FROM "Sale"`);
   ok(n[0].n === 1, `sales in db: ${n[0].n}`);
 });
 
 await step("receipt shows snapshot lines and totals", async () => {
-  await till.click("text=View receipt");
+  await till.goto(`${BASE}/sales`);
+  await till.click("text=LHR-000001");
+  await till.waitForSelector("text=Rahu Fish");
   const t = await till.locator("main").innerText();
   for (const s of ["LHR-000001", "Rahu Fish", "1.75kg x 800", "1,400", "Chicken Nuggets", "2pkt x 450", "900", "2,300", "Change", "2,700"]) ok(t.includes(s), s);
   await till.goto(`${BASE}/pos`);
+  await ready();
   ok((await till.locator("section[aria-label='Current bill']").innerText()).includes("Scan or tap"), "new empty bill");
 });
 
@@ -175,20 +186,23 @@ await step("price changed in admin while the bill is open → sale refused, till
   ok(n[0].n === 1, "not saved");
 });
 
-await step("offline: banner shown and confirm disabled", async () => {
+await step("offline: status shown, sale kept on the device, synced when back online", async () => {
   await ctx.setOffline(true);
   await till.evaluate(() => window.dispatchEvent(new Event("offline")));
-  await till.waitForSelector("text=No internet connection");
+  await till.waitForSelector("text=Offline — sales are kept on this device");
   await till.click("button:has-text('Pay')");
-  ok(await till.locator("button:has-text('Offline')").isDisabled(), "disabled");
+  await till.click("button:has-text('Save sale offline')");
+  await till.waitForSelector("text=Sale saved on this device");
+  await till.click("button:has-text('New bill')");
+  await till.waitForSelector("text=1 not synced");
   await ctx.setOffline(false);
   await till.evaluate(() => window.dispatchEvent(new Event("online")));
-  await till.click("button:has-text('Confirm sale')");
-  await till.waitForSelector("text=Sale saved");
+  await till.waitForSelector("text=offline sale(s) sent", { timeout: 20000 });
+  const r = await sql(`SELECT count(*)::int AS n FROM "Sale" WHERE offline`);
+  ok(r[0].n === 1, `offline sales ${r[0].n}`);
 });
 
 await step("split payment: wallet + cash", async () => {
-  await till.click("button:has-text('New bill')");
   await till.click("button:has-text('Chicken Nuggets')");
   await till.click("button:has-text('Pay')");
   await till.selectOption("[role=dialog] select", "MOBILE_WALLET");
@@ -211,6 +225,7 @@ await step("cashier sees own bills; admin sales list shows all three", async () 
 await step("phone layout: bottom bill bar opens the bill; no horizontal scroll", async () => {
   const m = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   await login(m, "ali", "Ali-own-pass-9");
+  await ready(m);
   await m.locator("button", { hasText: "Chicken Nuggets" }).tap();
   ok(!(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), "overflow");
   await m.locator("button", { hasText: "1 item(s)" }).tap();
