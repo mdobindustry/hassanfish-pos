@@ -200,10 +200,10 @@ await step("offline: status shown, sale kept on the device, synced when back onl
   ok(r[0].n === 1, `offline sales ${r[0].n}`);
 });
 
-await step("split payment: wallet + cash", async () => {
+await step("split payment: JazzCash + cash", async () => {
   await till.click("button:has-text('Chicken Nuggets')");
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-  await till.selectOption("[role=dialog] select", "MOBILE_WALLET");
+  await till.selectOption("[role=dialog] select", "JAZZCASH");
   await till.fill("[role=dialog] input[aria-label=Amount]", "300");
   await till.click("button:has-text('+ Split payment')");
   await till.locator("[role=dialog] input[aria-label=Amount]").nth(1).fill("200");
