@@ -397,6 +397,7 @@ export function Till({
 
 
   const newBill = () => {
+    if (navigator.onLine) void loadCatalog(); // fresh stock figures after a sale
     setLines([]);
     setDiscount(null);
     setBillKey(uuid());
@@ -521,6 +522,11 @@ export function Till({
                       <span className="font-bold text-brand-red tabular-nums">{i.price ? formatRs(i.price) : "Enter price"}</span>
                       <span className="text-xs text-muted">/{i.unitLabel}</span>
                     </span>
+                    {i.stock != null && (
+                      <span data-stock className={`mt-1 text-xs font-semibold ${Number(i.stock) <= 0 ? "text-brand-red" : "text-emerald-700"}`}>
+                        {Number(i.stock) <= 0 ? "Out of stock" : `${formatQty(i.stock)} ${i.unitLabel} left`}
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}

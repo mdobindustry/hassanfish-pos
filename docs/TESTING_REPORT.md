@@ -160,3 +160,42 @@ The browser tests check:
 - the 380 px layout, and that saving is blocked offline
 
 As before, printing was checked with a print recorder. **No physical printer was used.**
+
+## Branch-wise inventory (5 Dec 2026, branch `feature/branch-inventory`)
+- **New tables:**
+  - `BranchStock`: current quantity per branch/item, plus a low-stock level.
+  - `StockTransfer`: numbered `LHR-T00001`, with an idempotency key so a double click cannot assign twice.
+  - `StockMovement`: an append-only ledger with type, signed quantity, stock after, user, reason and reference.
+- **New column:** `Branch.transferCounter`. Both migrations are additive.
+- **Automatic deduction:** stock is reduced in the same database transaction as the sale, the offline sync or the delivery order.
+- **No double deduction:** unique keys on (type, bill/delivery, item) block it. Reprinting or viewing writes nothing.
+- **Exactly-once restore:** cancelling an invoice or a delivery uses a conditional status update, so stock comes back once. Returns lock the bill row and are capped at the quantity sold.
+- **Permissions:**
+  - `stock.view`: own branch for managers and cashiers.
+  - `stock.transfer` and `stock.adjust`: Super Admin only.
+  - Cancel and return use the existing `sales.void` and `sales.refund`.
+
+| Suite | Result |
+|---|---|
+| Unit + integration (Vitest), including 9 new inventory tests | **62/62** |
+| `tsc --noEmit`, `eslint` | clean |
+| `tests/e2e/phase1.mjs` | passed |
+| `tests/e2e/phase2.mjs` | passed |
+| `tests/e2e/pwa.mjs` | passed |
+| `tests/e2e/delivery.mjs` | passed |
+| `tests/e2e/inventory.mjs` (new) | 9/9 |
+
+The inventory browser tests check:
+- assigning packets, and kg/g, to two branches
+- the numbered transfer note
+- the admin overview and compare view
+- a till sale deducting stock, and the tile showing what is left
+- reprinting and viewing do not deduct again
+- My Branch Stock: received 100, sold 5, remaining 95, own branch only
+- a cashier cannot assign or correct stock, or open another branch's transfer
+- cancelling an invoice restores stock exactly once
+- a partial return restores stock and records the refund, and over-returning is refused
+- additional stock appears as "first + more"
+- a correction requires a reason, and the low-stock level works
+- a manager sees only their own branch
+- the phone layout fits
