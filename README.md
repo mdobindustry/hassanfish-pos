@@ -11,6 +11,7 @@ Independent of the public website: own code, database, logins and deployment.
 - Printers: `PRINTER_SETUP.md`.
 - Delivery orders (inDrive / Bykea / Yango) and rider slips: `POS_USER_GUIDE.md`.
 - Branch stock (assign, automatic deduction, cancel/return, reports): `POS_USER_GUIDE.md` → *Branch stock*.
+- Delivery fare (COD vs paid in advance) and Reports & analytics (print / PDF): `POS_USER_GUIDE.md`.
 
 ## Local development
 ```bash
@@ -29,4 +30,5 @@ E2E_DATABASE_URL=… node tests/e2e/phase2.mjs  # till
 E2E_DATABASE_URL=… node tests/e2e/pwa.mjs     # install/offline/sync
 E2E_DATABASE_URL=… node tests/e2e/delivery.mjs  # delivery orders
 E2E_DATABASE_URL=… node tests/e2e/inventory.mjs # branch stock
+E2E_DATABASE_URL=… node tests/e2e/reports.mjs   # reports & analytics
 ```

@@ -199,3 +199,43 @@ The inventory browser tests check:
 - a correction requires a reason, and the low-stock level works
 - a manager sees only their own branch
 - the phone layout fits
+
+## Delivery fare, payment logic and reports (5 Dec 2026, branch `feature/delivery-payments-reports`)
+- **Compact buttons:** Print bill and Deliver order are 48 px high (was 64 px).
+- **Delivery fare:**
+  - New columns `deliveryFare`, `cashOnDelivery` and `collectAmount` on `DeliveryOrder`.
+  - New payment methods `EASYPAISA` and `JAZZCASH`. The old combined "mobile wallet" is kept only for older records.
+  - The migration is additive. Existing cash-on-delivery orders get `collectAmount = grandTotal`.
+- **What the rider collects:**
+  - Cash on delivery: order + fare.
+  - Paid in advance (bank transfer, EasyPaisa, JazzCash, cash at shop): the fare only.
+  - The amount is fixed by the server when the order is saved.
+  - An advance-paid order cannot be switched to cash on delivery, so it can never be charged twice.
+- **Reports** (`/admin/reports`, permission `reports.view`, branch-scoped):
+  - Built with SQL over the recorded bills, payments, refunds, delivery orders and returns.
+  - Periods are computed in Pakistan time.
+
+| Suite | Result |
+|---|---|
+| Unit + integration (Vitest), including new fare and report tests | **73/73** |
+| `tsc --noEmit`, `eslint` | clean |
+| `tests/e2e/phase1.mjs`, `phase2.mjs`, `pwa.mjs`, `inventory.mjs` | passed |
+| `tests/e2e/delivery.mjs`: COD fare and new EasyPaisa advance step | 11/11 |
+| `tests/e2e/reports.mjs` (new) | 9/9 |
+
+The report tests seed known transactions:
+- bills by cash (with change), EasyPaisa and JazzCash
+- a cancelled bill and a refund
+- deliveries: cash on delivery (cash received), bank transfer, and one cancelled
+- a second branch, plus yesterday's and 40-day-old sales
+
+They then check every figure:
+- orders, products sold, sales, paid and unpaid amounts
+- each payment method, COD, cancelled and returned orders
+- fares, COD collection, and amounts collected by riders
+- the date-wise, weekly, monthly and custom periods, and the category filter
+- branch scope: managers see their own branch only, and cashiers are denied
+- print, the PDF file name, and the thermal-printer summary
+- the 390 px layout
+
+Printing was checked with a print recorder. **No physical printer was used.**
