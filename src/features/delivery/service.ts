@@ -4,6 +4,7 @@ import { db } from "@/lib/db/client";
 import { can, type Actor } from "@/lib/permissions";
 import { d } from "@/lib/calculations/money";
 import { priceBill } from "@/features/billing/price-bill";
+import { applyMovements, soldLines } from "@/features/inventory/ledger";
 import { createDeliverySchema, DELIVERY_STATUS, PAY_STATUS, locationUrl } from "./schema";
 
 export type DeliveryResult = { ok: true; order: { id: string; orderNo: string; grandTotal: string; duplicate?: boolean } } | { ok: false; error: string; pricesChanged?: boolean; fieldErrors?: Record<string, string> };
@@ -78,6 +79,7 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
           items: { createMany: { data: lines.map((l, i) => ({ ...l, lineTotal: totals.lineTotals[i].toFixed(2), sortOrder: i })) } },
         },
       });
+      await applyMovements(tx, { branchId, actorId: actor.id, type: "DELIVERY", deliveryOrderId: row.id }, soldLines(lines, -1));
       await tx.auditLog.create({
         data: { actorId: actor.id, action: "delivery.create", entityType: "DeliveryOrder", entityId: row.id, branchId, metadata: { orderNo, total: row.grandTotal.toFixed(2), service: c.service, paymentStatus: c.paymentStatus } },
       });
@@ -130,10 +132,18 @@ export async function updateDeliveryOrder(actor: Actor, id: string, patch: Updat
     data.serviceOther = patch.service === "OTHER" ? (patch.serviceOther ?? "").trim().slice(0, 40) || "Other" : null;
   }
   if (Object.keys(data).length === 0) return { ok: true };
-  await db.$transaction(async (tx) => {
-    await tx.deliveryOrder.update({ where: { id }, data });
+  const changed = await db.$transaction(async (tx) => {
+    // Only if nobody changed the status meanwhile (a cancellation returns the stock exactly once).
+    const res = await tx.deliveryOrder.updateMany({ where: { id, status: order.status }, data: data as Prisma.DeliveryOrderUpdateManyMutationInput });
+    if (res.count === 0) return false;
+    if (data.status === "CANCELLED") {
+      const items = await tx.deliveryOrderItem.findMany({ where: { orderId: id } });
+      await applyMovements(tx, { branchId: order.branchId, actorId: actor.id, type: "DELIVERY_CANCEL", deliveryOrderId: id, reason: "Delivery order cancelled" }, soldLines(items, 1));
+    }
     await tx.auditLog.create({ data: { actorId: actor.id, action: "delivery.update", entityType: "DeliveryOrder", entityId: id, branchId: order.branchId, metadata: JSON.parse(JSON.stringify(patch)) } });
+    return true;
   });
+  if (!changed) return { ok: false, error: "The order was changed by someone else. Reload and try again." };
   return { ok: true };
 }
 

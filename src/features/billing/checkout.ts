@@ -7,6 +7,7 @@ import { d, money } from "@/lib/calculations/money";
 import { nextReceiptNo } from "@/features/sales/receipt-number";
 import { settle } from "./calc";
 import { priceBill } from "./price-bill";
+import { applyMovements, soldLines } from "@/features/inventory/ledger";
 
 export const checkoutSchema = z.object({
   idempotencyKey: z.string().uuid(),
@@ -94,6 +95,8 @@ export async function checkout(actor: Actor, branchId: string, input: unknown): 
           payments: { createMany: { data: b.payments.map((p) => ({ method: p.method, amount: money(p.amount).toFixed(2), reference: p.reference || null })) } },
         },
       });
+      // Stock leaves the branch with the sale (once: the sale is created once per idempotency key).
+      await applyMovements(tx, { branchId, actorId: actor.id, type: "SALE", saleId: s.id }, soldLines(lines, -1));
       await tx.auditLog.create({
         data: { actorId: actor.id, action: "sale.create", entityType: "Sale", entityId: s.id, branchId, metadata: { receiptNo, total: s.grandTotal.toFixed(2), discount: totals.discount.toFixed(2), lines: lines.length } },
       });

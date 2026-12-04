@@ -1,4 +1,5 @@
 import "server-only";
+import { applyMovements, soldLines } from "@/features/inventory/ledger";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db/client";
@@ -143,6 +144,8 @@ export async function syncOfflineSale(actor: Actor, input: unknown, now = new Da
           payments: { createMany: { data: s.payments.map((p) => ({ method: p.method, amount: money(p.amount).toFixed(2), reference: p.reference || null, createdAt: soldAt })) } },
         },
       });
+      // Stock leaves the branch with the sale (once: the sale is created once per id).
+      await applyMovements(tx, { branchId: s.branchId, actorId: actor.id, type: "SALE", saleId: row.id, at: soldAt }, soldLines(lines, -1));
       await tx.auditLog.create({
         data: {
           actorId: actor.id,
