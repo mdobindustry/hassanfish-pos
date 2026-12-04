@@ -63,6 +63,9 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
           serviceOther: c.service === "OTHER" ? c.serviceOther : null,
           riderName: c.riderName || null,
           riderPhone: c.riderPhone || null,
+          riderVehicle: c.riderVehicle ? c.riderVehicle.toUpperCase() : null,
+          pickupAddress: c.pickupAddress || null,
+          pickupLocationUrl: c.pickupLocationUrl || null,
           paymentMethod: c.paymentMethod,
           paymentStatus: c.paymentStatus,
           paidAt: c.paymentStatus === "PAID" ? new Date() : null,
@@ -91,7 +94,7 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
   }
 }
 
-type Update = Partial<{ status: (typeof DELIVERY_STATUS)[number]; paymentStatus: (typeof PAY_STATUS)[number]; riderName: string; riderPhone: string; service: string; serviceOther: string }>;
+type Update = Partial<{ status: (typeof DELIVERY_STATUS)[number]; paymentStatus: (typeof PAY_STATUS)[number]; riderName: string; riderPhone: string; riderVehicle: string; service: string; serviceOther: string }>;
 
 /** Status / payment / rider changes on an existing order (items and amounts never change). */
 export async function updateDeliveryOrder(actor: Actor, id: string, patch: Update): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -120,6 +123,7 @@ export async function updateDeliveryOrder(actor: Actor, id: string, patch: Updat
     if (v && !phoneRe.test(v)) return { ok: false, error: "Rider phone looks wrong." };
     data.riderPhone = v || null;
   }
+  if (patch.riderVehicle !== undefined) data.riderVehicle = patch.riderVehicle.trim().toUpperCase().slice(0, 20) || null;
   if (patch.service !== undefined) {
     if (!["INDRIVE", "BYKEA", "YANGO", "OTHER"].includes(patch.service)) return { ok: false, error: "Unknown service." };
     data.service = patch.service as "INDRIVE";

@@ -404,6 +404,9 @@ model DeliveryOrder {
   serviceOther   String? /// name when service = OTHER
   riderName      String?
   riderPhone     String?
+  riderVehicle   String? /// bike / vehicle registration number
+  pickupAddress  String? /// shop pickup address as given to the rider
+  pickupLocationUrl String? /// shop pickup map link as given to the rider
   paymentMethod  PaymentMethod
   paymentStatus  DeliveryPaymentStatus
   subtotal       Decimal               @db.Decimal(12, 2)
