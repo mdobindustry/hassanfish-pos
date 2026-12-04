@@ -58,4 +58,5 @@ export const RELEASE_NOTES: { version: string; date: string; notes: string[] }[]
   },
 ];
 
-export const GITHUB_RELEASES = "https://github.com/mdobindustry/hassanfish-pos/releases";
+/** Mirror: the same files in the public GitHub repository. */
+export const GITHUB_MIRROR = "https://github.com/mdobindustry/hassanfish-pos/tree/main/public/downloads";
