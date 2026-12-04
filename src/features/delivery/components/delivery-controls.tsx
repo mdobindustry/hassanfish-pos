@@ -14,6 +14,7 @@ type Order = {
   paymentStatus: "PAID" | "COLLECT" | "UNPAID";
   riderName: string;
   riderPhone: string;
+  riderVehicle: string;
   service: string;
   serviceOther: string;
 };
@@ -23,7 +24,7 @@ export function DeliveryControls({ order, slip, riderText, canUpdate }: { order:
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
-  const [rider, setRider] = useState({ riderName: order.riderName, riderPhone: order.riderPhone, service: order.service, serviceOther: order.serviceOther });
+  const [rider, setRider] = useState({ riderName: order.riderName, riderPhone: order.riderPhone, riderVehicle: order.riderVehicle, service: order.service, serviceOther: order.serviceOther });
   const [copied, setCopied] = useState(false);
   const finished = order.status === "DELIVERED" || order.status === "CANCELLED";
 
@@ -106,6 +107,7 @@ export function DeliveryControls({ order, slip, riderText, canUpdate }: { order:
             <div className="grid grid-cols-2 gap-2">
               <input aria-label="Rider name" placeholder="Rider name" value={rider.riderName} onChange={(e) => setRider((r) => ({ ...r, riderName: e.target.value }))} className="h-10 rounded-lg border border-line px-3" />
               <input aria-label="Rider phone" placeholder="Rider phone" inputMode="tel" value={rider.riderPhone} onChange={(e) => setRider((r) => ({ ...r, riderPhone: e.target.value }))} className="h-10 rounded-lg border border-line px-3" />
+              <input aria-label="Bike number" placeholder="Bike / vehicle no. (e.g. LEA-1234)" value={rider.riderVehicle} onChange={(e) => setRider((r) => ({ ...r, riderVehicle: e.target.value.toUpperCase() }))} className="col-span-2 h-10 rounded-lg border border-line px-3 uppercase" />
             </div>
             <button type="submit" disabled={pending} className="h-10 w-full rounded-lg border border-navy-900 font-semibold text-navy-900 disabled:opacity-50">
               Save rider

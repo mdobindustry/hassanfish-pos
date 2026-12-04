@@ -18,7 +18,7 @@ import { METHOD_LABEL } from "@/features/delivery/schema";
 type Line = { id: string; item: TillItem; quantity: string; openPrice: string | null };
 type Saved = { lines: { itemKey: string; quantity: string; openPrice: string | null }[]; discount: BillDiscount; key: string; paying: boolean };
 type Settings = { taxPercent: number; rounding: RoundingRule; cashierMaxDiscountPercent: number; taxLabel: string };
-type Perms = { canApplyDiscount: boolean; canOverrideDiscount: boolean };
+type Perms = { canApplyDiscount: boolean; canOverrideDiscount: boolean; canDeliver?: boolean };
 type Done = ({ kind: "online"; sale: SaleSummary } | { kind: "offline"; ref: string; total: string; change: string }) & { receipt: ReceiptData };
 /** Shop/branch/cashier details printed on bills and slips (from the server). */
 export type PrintInfo = {
@@ -26,6 +26,7 @@ export type PrintInfo = {
   header: string;
   footer: string;
   branchName: string;
+  branchCode?: string;
   branchAddress: string | null;
   branchPhone: string | null;
   pickupLocationUrl: string | null;
@@ -51,7 +52,6 @@ export function Till({
   userId,
   branchId,
   storageKey,
-  mode = "sale",
   printInfo,
 }: {
   items: TillItem[];
@@ -61,8 +61,6 @@ export function Till({
   userId: string;
   branchId: string;
   storageKey: string;
-  /** "delivery": the same item picker, but finishing takes customer/rider details instead of payment. */
-  mode?: "sale" | "delivery";
   printInfo: PrintInfo;
 }) {
   // Catalogue: from the page, then refreshed from /api/pos/catalog (served from the service-worker copy when offline).
@@ -106,7 +104,8 @@ export function Till({
   const [cat, setCat] = useState<string>("all");
   const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
   const [editing, setEditing] = useState<{ item: TillItem; lineId?: string; quantity: string; openPrice: string } | null>(null);
-  const [modal, setModal] = useState<"discount" | "pay" | null>(null);
+  // "pay" = Print bill (shop sale), "deliver" = Deliver order (courier).
+  const [modal, setModal] = useState<"discount" | "pay" | "deliver" | null>(null);
   const [mobileCart, setMobileCart] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const [deliveryDone, setDeliveryDone] = useState<DeliveryDoneData | null>(null);
@@ -130,7 +129,7 @@ export function Till({
           setLines(restoredLines);
           setDiscount(s.discount);
           setBillKey(s.key);
-          if (s.paying) setNotice({ tone: "info", text: "This bill was being saved when the page closed. Press Pay again — it will not be saved twice." });
+          if (s.paying) setNotice({ tone: "info", text: "This bill was being saved when the page closed. Press Print bill again — it will not be saved twice." });
           else setNotice({ tone: "info", text: "Unfinished bill restored." });
         }
       }
@@ -372,7 +371,7 @@ export function Till({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Keyboard shortcuts (desktop): F2 search, F4 discount, F9 pay, Esc close.
+  // Keyboard shortcuts (desktop): F2 search, F4 discount, F9 print bill, F8 deliver order, Esc close.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F2") {
@@ -384,6 +383,9 @@ export function Till({
       } else if (e.key === "F9" && lines.length && !goneCount) {
         e.preventDefault();
         setModal("pay");
+      } else if (e.key === "F8" && lines.length && !goneCount && perms.canDeliver) {
+        e.preventDefault();
+        setModal("deliver");
       } else if (e.key === "Escape") {
         setModal(null);
         setEditing(null);
@@ -391,7 +393,7 @@ export function Till({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [lines.length, config.canDiscount, goneCount]);
+  }, [lines.length, config.canDiscount, goneCount, perms.canDeliver]);
 
 
   const newBill = () => {
@@ -411,6 +413,7 @@ export function Till({
 
   if (done) return <DoneScreen done={done} onNew={newBill} />;
   if (deliveryDone) return <DeliveryDone data={deliveryDone} onNew={newBill} />;
+  const ready = lines.length > 0 && goneCount === 0;
 
   return (
     <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -577,18 +580,37 @@ export function Till({
             <span className="text-3xl font-extrabold text-navy-900 tabular-nums">{formatRs(totals.grandTotal)}</span>
           </div>
         </div>
-        <div className="grid grid-cols-[auto_1fr] gap-2 border-t border-line p-3">
+        <div className="space-y-2 border-t border-line p-3">
+          <div className={`grid gap-2 ${perms.canDeliver ? "grid-cols-2" : "grid-cols-1"}`}>
+            <button
+              type="button"
+              disabled={!ready}
+              onClick={() => setModal("pay")}
+              className="flex h-16 flex-col items-center justify-center rounded-xl bg-brand-red px-2 text-white shadow-lg shadow-brand-red/25 hover:bg-brand-red-dark disabled:opacity-40"
+            >
+              <span className="text-lg leading-tight font-extrabold">Print bill</span>
+              <span className="text-xs font-semibold opacity-85">In-store sale<span className="hidden lg:inline"> · F9</span></span>
+            </button>
+            {perms.canDeliver && (
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => setModal("deliver")}
+                className="flex h-16 flex-col items-center justify-center rounded-xl bg-navy-900 px-2 text-white shadow-lg shadow-navy-900/25 hover:bg-navy-800 disabled:opacity-40"
+              >
+                <span className="text-lg leading-tight font-extrabold">Deliver order</span>
+                <span className="text-xs font-semibold opacity-85">Courier / rider<span className="hidden lg:inline"> · F8</span></span>
+              </button>
+            )}
+          </div>
           <button
             type="button"
             disabled={!lines.length || !config.canDiscount}
             onClick={() => setModal("discount")}
-            className="h-14 rounded-xl border border-line px-4 font-semibold text-navy-900 hover:bg-navy-100 disabled:opacity-40"
+            className="h-10 w-full rounded-xl border border-line text-sm font-semibold text-navy-900 hover:bg-navy-100 disabled:opacity-40"
             title={config.canDiscount ? "Discount (F4)" : "Discounts are not allowed for your account"}
           >
-            Discount
-          </button>
-          <button type="button" disabled={!lines.length || goneCount > 0} onClick={() => setModal("pay")} className="h-14 rounded-xl bg-brand-red text-lg font-extrabold text-white shadow-lg shadow-brand-red/25 hover:bg-brand-red-dark disabled:opacity-40">
-            {mode === "delivery" ? "Customer & delivery" : "Pay"} {lines.length ? formatRs(totals.grandTotal) : ""} <span className="hidden text-sm font-semibold opacity-75 lg:inline">(F9)</span>
+            Discount{totals.discount.greaterThan(0) ? ` (−${formatRs(totals.discount)})` : ""}
           </button>
         </div>
       </section>
@@ -631,7 +653,7 @@ export function Till({
           }}
         />
       )}
-      {modal === "pay" && mode === "delivery" && (
+      {modal === "deliver" && (
         <DeliveryDialog
           total={totals.grandTotal.toFixed(2)}
           online={online}
@@ -649,12 +671,15 @@ export function Till({
               localStorage.removeItem(storageKey);
             } catch {}
             setModal(null);
-            setDeliveryDone(data);
+            const r = buildReceipt(data.orderNo, [], "0");
+            const s = data.slip;
+            const pay = s.paymentStatus === "PAID" ? `Paid (${s.paymentMethod})` : s.paymentStatus === "COLLECT" ? "Cash on delivery" : "Unpaid";
+            setDeliveryDone({ ...data, receipt: { ...r, total: s.total, payments: [{ label: pay, amount: s.total }], change: null } });
           }}
           onPricesChanged={() => void loadCatalog()}
         />
       )}
-      {modal === "pay" && mode === "sale" && (
+      {modal === "pay" && (
         <PayDialog
           total={totals.grandTotal}
           online={online}
@@ -912,7 +937,7 @@ function PayDialog({ total, online, onClose, onConfirm }: { total: Decimal; onli
       {!check.ok && !error && <p className="mt-3 text-sm font-semibold text-brand-red">{check.reason}</p>}
       {!online && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">No internet: the sale is kept on this device and sent automatically later.</p>}
       <button type="button" disabled={!check.ok || pending} onClick={confirm} className="mt-4 h-14 w-full rounded-xl bg-brand-red text-lg font-extrabold text-white disabled:opacity-40">
-        {pending ? "Saving…" : online ? "Confirm sale" : "Save sale offline"}
+        {pending ? "Saving…" : online ? "Confirm & print bill" : "Save offline & print bill"}
       </button>
     </Dialog>
   );
@@ -946,7 +971,8 @@ function DoneScreen({ done, onNew }: { done: Done; onNew: () => void }) {
         {d(change).greaterThan(0) && <p className="mt-3 rounded-xl bg-amber-50 py-3 text-xl font-extrabold text-amber-900">Change: {formatRs(change)}</p>}
         <PrintButtons
           className="mt-4"
-          label="Print bill"
+          label="Print again"
+          autoPrint
           node={(mm) => <ReceiptPaper data={done.receipt} mm={mm} />}
           bytes={(w, cut) => escpos(receiptLines(done.receipt, w), { cut })}
         />

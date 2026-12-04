@@ -11,6 +11,7 @@ export async function getPrintInfo(branchId: string, cashierName: string): Promi
     header: settings.receiptHeader,
     footer: settings.receiptFooter,
     branchName: branch.name,
+    branchCode: branch.code,
     branchAddress: branch.address,
     branchPhone: branch.phone,
     pickupLocationUrl: branch.pickupLocationUrl,

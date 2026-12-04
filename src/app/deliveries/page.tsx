@@ -26,7 +26,7 @@ export default async function DeliveriesPage({ searchParams }: PageProps<"/deliv
   const where: Prisma.DeliveryOrderWhereInput = {
     branchId: user.branch.id,
     ...(tab.where as Prisma.DeliveryOrderWhereInput),
-    ...(q && { OR: [{ orderNo: { contains: q.toUpperCase() } }, { customerName: { contains: q, mode: "insensitive" } }, { customerPhone: { contains: q } }, { receiverPhone: { contains: q } }] }),
+    ...(q && { OR: [{ orderNo: { contains: q.toUpperCase() } }, { customerName: { contains: q, mode: "insensitive" } }, { customerPhone: { contains: q } }, { receiverPhone: { contains: q } }, { riderVehicle: { contains: q.toUpperCase() } }, { riderPhone: { contains: q } }] }),
   };
   const [rows, branch] = await Promise.all([
     db.deliveryOrder.findMany({ where, orderBy: { createdAt: "desc" }, take: 100, include: { branch: { select: { code: true } } } }),
@@ -42,8 +42,8 @@ export default async function DeliveriesPage({ searchParams }: PageProps<"/deliv
             <p className="text-sm text-muted">Phone/WhatsApp orders sent with inDrive, Bykea, Yango or another rider.</p>
           </div>
           {can(user, "delivery.create", { branchId: user.branch.id }) && (
-            <Link href="/deliveries/new" className="inline-flex h-12 items-center rounded-xl bg-brand-red px-5 font-bold text-white hover:bg-brand-red-dark">
-              + New delivery order
+            <Link href="/pos" title="Add the items on the billing screen, then press Deliver order" className="inline-flex h-12 items-center rounded-xl bg-brand-red px-5 font-bold text-white hover:bg-brand-red-dark">
+              + New order (billing)
             </Link>
           )}
         </div>
@@ -74,7 +74,7 @@ export default async function DeliveriesPage({ searchParams }: PageProps<"/deliv
           </nav>
           <form className="ms-auto flex gap-2" role="search">
             <input type="hidden" name="tab" value={tab.key} />
-            <input name="q" defaultValue={q} placeholder="Order no, name or phone" aria-label="Search delivery orders" className="h-9 w-56 rounded-lg border border-line bg-white px-3 text-sm" />
+            <input name="q" defaultValue={q} placeholder="Order no, name, phone, bike no" aria-label="Search delivery orders" className="h-9 w-56 rounded-lg border border-line bg-white px-3 text-sm" />
             <button className="h-9 rounded-lg bg-navy-900 px-3 text-sm font-semibold text-white">Find</button>
           </form>
         </div>
