@@ -13,7 +13,7 @@ const METHOD: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank tran
 export function ReceiptView({ sale, settings, width = "MM58" }: { sale: SaleDetail; settings: Settings; width?: "MM58" | "MM80" }) {
   const rs = (v: { toString(): string }) => formatRs(v.toString(), { symbol: false });
   return (
-    <div className={`mx-auto bg-white px-3 py-4 font-mono text-[12px] leading-snug text-black shadow-[var(--shadow-card)] ${width === "MM58" ? "w-[58mm]" : "w-[80mm]"}`}>
+    <div className={`mx-auto bg-white px-3 py-4 font-mono text-[12px] leading-snug text-black shadow-[var(--shadow-card)] print:px-1 print:py-0 print:shadow-none ${width === "MM58" ? "w-[58mm]" : "w-[80mm]"}`}>
       <p className="text-center text-sm font-bold uppercase">{settings.storeName}</p>
       <p className="text-center">{sale.branch.name}</p>
       {sale.branch.address && <p className="text-center">{sale.branch.address}</p>}

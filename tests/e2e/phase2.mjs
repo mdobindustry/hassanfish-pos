@@ -99,7 +99,6 @@ const total = () => till.locator("section[aria-label='Current bill'] .text-3xl")
 /** The till is interactive once it has hydrated and restored any saved bill. */
 const ready = (page = till) => page.waitForSelector("[data-till-ready]", { timeout: 20000 });
 
-let firstReceipt = "";
 await step("scan fish barcode → weight 1.75 kg → Rs 1,400; search nuggets ×2 → total Rs 2,300", async () => {
   ok(till.url().endsWith("/pos"), till.url());
   await ready();
@@ -149,7 +148,6 @@ await step("connection drops after the server saved: kept on the device, then sy
   await till.reload();
   await ready();
   await till.waitForSelector("text=offline sale(s) sent: LHR-000001", { timeout: 20000 });
-  firstReceipt = "LHR-000001";
   const n = await sql(`SELECT count(*)::int AS n FROM "Sale"`);
   ok(n[0].n === 1, `sales in db: ${n[0].n}`);
 });
