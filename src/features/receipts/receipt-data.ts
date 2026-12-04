@@ -17,7 +17,7 @@ export function toReceiptData(sale: SaleDetail, settings: Settings): ReceiptData
     branchPhone: sale.branch.phone,
     header: settings.receiptHeader,
     footer: settings.receiptFooter,
-    receiptNo: sale.receiptNo,
+    receiptNo: sale.editCount ? `${sale.receiptNo} (rev ${sale.editCount})` : sale.receiptNo,
     dateTime: dateTime.format(sale.createdAt),
     cashier: sale.cashier.name,
     voided: sale.status === "VOIDED",

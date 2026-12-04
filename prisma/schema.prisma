@@ -105,6 +105,8 @@ enum StockMovementType {
   DELIVERY_CANCEL // delivery order cancelled: stock back (+)
   RETURN // customer returned items (+)
   ADJUSTMENT // manual correction (±) with a reason
+  SALE_EDIT // admin edited an invoice: the difference in quantities (±)
+  DELIVERY_EDIT // admin edited a delivery order: the difference (±)
 }
 
 enum PrintJobKind {
@@ -141,6 +143,7 @@ model User {
   deliveryOrders DeliveryOrder[]
   stockMoves     StockMovement[]
   stockTransfers StockTransfer[]
+  invoiceEdits   InvoiceEdit[]
 
   @@index([role])
 }
@@ -339,6 +342,9 @@ model Sale {
   voidedAt       DateTime?
   voidedById     String?
   voidReason     String?
+  /// Admin corrections: how many times the bill was edited (also the version checked on save).
+  editCount      Int        @default(0)
+  editedAt       DateTime?
 
   branch    Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
   cashier   User            @relation("SaleCashier", fields: [cashierId], references: [id], onDelete: Restrict)
@@ -349,6 +355,7 @@ model Sale {
   refunds   Refund[]
   jobs      PrintJob[]
   movements StockMovement[] @relation("MovementSale")
+  edits     InvoiceEdit[]
   returns   StockMovement[] @relation("MovementReturnOf")
 
   @@index([branchId, createdAt])
@@ -455,11 +462,14 @@ model DeliveryOrder {
   cancelledAt       DateTime?
   paidAt            DateTime?
   slipPrintCount    Int                   @default(0)
+  editCount         Int                   @default(0)
+  editedAt          DateTime?
 
   branch    Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
   createdBy User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
   items     DeliveryOrderItem[]
   movements StockMovement[]
+  edits     InvoiceEdit[]
 
   @@index([branchId, createdAt])
   @@index([status, branchId])
@@ -661,6 +671,8 @@ model StockMovement {
   transferId      String?
   /// RETURN: the invoice the goods came back from.
   returnOfSaleId  String?
+  /// SALE_EDIT / DELIVERY_EDIT: the edit that changed the quantities.
+  editId          String?
   reason          String?
   createdById     String
   createdAt       DateTime          @default(now())
@@ -672,6 +684,7 @@ model StockMovement {
   returnOf      Sale?           @relation("MovementReturnOf", fields: [returnOfSaleId], references: [id], onDelete: Restrict)
   deliveryOrder DeliveryOrder?  @relation(fields: [deliveryOrderId], references: [id], onDelete: Restrict)
   transfer      StockTransfer?  @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  edit          InvoiceEdit?    @relation(fields: [editId], references: [id], onDelete: SetNull)
   createdBy     User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
 
   /// A sale / delivery deducts (and a cancellation restores) each item once, however often it is retried, viewed or reprinted.
@@ -681,4 +694,27 @@ model StockMovement {
   @@index([branchId, productId, variantKey])
   @@index([returnOfSaleId])
   @@index([transferId])
+}
+
+/// One admin correction of an invoice or delivery order: what it was, what it became, who, when and why.
+model InvoiceEdit {
+  id              String   @id @default(cuid())
+  saleId          String?
+  deliveryOrderId String?
+  /// 1 for the first edit of that invoice/order, 2 for the second…
+  editNo          Int
+  reason          String
+  before          Json
+  after           Json
+  editedById      String
+  createdAt       DateTime @default(now())
+
+  sale          Sale?           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  deliveryOrder DeliveryOrder?  @relation(fields: [deliveryOrderId], references: [id], onDelete: Cascade)
+  editedBy      User            @relation(fields: [editedById], references: [id], onDelete: Restrict)
+  movements     StockMovement[]
+
+  @@unique([saleId, editNo])
+  @@unique([deliveryOrderId, editNo])
+  @@index([createdAt])
 }

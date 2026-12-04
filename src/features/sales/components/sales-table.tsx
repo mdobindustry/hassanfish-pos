@@ -3,7 +3,7 @@ import { Badge, Table, td, th } from "@/components/ui";
 import { formatRs } from "@/lib/calculations/money";
 import { dateTime } from "@/lib/dates";
 
-type Row = { id: string; receiptNo: string; createdAt: Date; status: string; grandTotal: { toString(): string }; branch: { code: string }; cashier: { name: string }; _count: { items: number } };
+type Row = { id: string; receiptNo: string; createdAt: Date; status: string; grandTotal: { toString(): string }; branch: { code: string }; cashier: { name: string }; _count: { items: number }; editCount?: number };
 
 const tone = { COMPLETED: "green", PARTIALLY_REFUNDED: "amber", REFUNDED: "gray", VOIDED: "red" } as const;
 
@@ -35,6 +35,7 @@ export function SalesTable({ rows, showBranch }: { rows: Row[]; showBranch: bool
           <td className={`${td} text-end font-semibold tabular-nums`}>{formatRs(s.grandTotal.toString())}</td>
           <td className={td}>
             <Badge tone={tone[s.status as keyof typeof tone] ?? "gray"}>{s.status.replace("_", " ").toLowerCase()}</Badge>
+            {!!s.editCount && <span className="ms-1"><Badge tone="blue">edited</Badge></span>}
           </td>
         </tr>
       ))}
