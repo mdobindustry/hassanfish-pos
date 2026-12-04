@@ -6,15 +6,31 @@ import { computeBill, settle, validQuantity, type BillDiscount, type PayLine } f
 import type { SaleSummary } from "@/features/billing/checkout";
 import type { TillCategory, TillItem } from "@/features/billing/catalog";
 import { d, formatQty, formatRs, type Decimal } from "@/lib/calculations/money";
-import type { RoundingRule } from "@/lib/calculations/money";
+import type { Num, RoundingRule } from "@/lib/calculations/money";
 import { idbStore, memoryStore, QUEUE_EVENT, syncPending, type QueuedSale, type SaleStore } from "@/features/offline/queue";
 import { CameraScanButton } from "./camera-scanner";
+import { DeliveryDialog, DeliveryDone, type DeliveryDoneData } from "@/features/delivery/components/delivery-dialog";
+import { ReceiptPaper } from "@/features/printing/papers";
+import { PrintButtons } from "@/features/printing/smart-print";
+import { escpos, receiptLines, type ReceiptData } from "@/features/printing/receipt-text";
+import { METHOD_LABEL } from "@/features/delivery/schema";
 
 type Line = { id: string; item: TillItem; quantity: string; openPrice: string | null };
 type Saved = { lines: { itemKey: string; quantity: string; openPrice: string | null }[]; discount: BillDiscount; key: string; paying: boolean };
 type Settings = { taxPercent: number; rounding: RoundingRule; cashierMaxDiscountPercent: number; taxLabel: string };
 type Perms = { canApplyDiscount: boolean; canOverrideDiscount: boolean };
-type Done = { kind: "online"; sale: SaleSummary } | { kind: "offline"; ref: string; total: string; change: string };
+type Done = ({ kind: "online"; sale: SaleSummary } | { kind: "offline"; ref: string; total: string; change: string }) & { receipt: ReceiptData };
+/** Shop/branch/cashier details printed on bills and slips (from the server). */
+export type PrintInfo = {
+  storeName: string;
+  header: string;
+  footer: string;
+  branchName: string;
+  branchAddress: string | null;
+  branchPhone: string | null;
+  pickupLocationUrl: string | null;
+  cashierName: string;
+};
 
 const METHODS: { key: PayLine["method"]; label: string }[] = [
   { key: "CASH", label: "Cash" },
@@ -35,6 +51,8 @@ export function Till({
   userId,
   branchId,
   storageKey,
+  mode = "sale",
+  printInfo,
 }: {
   items: TillItem[];
   categories: TillCategory[];
@@ -43,6 +61,9 @@ export function Till({
   userId: string;
   branchId: string;
   storageKey: string;
+  /** "delivery": the same item picker, but finishing takes customer/rider details instead of payment. */
+  mode?: "sale" | "delivery";
+  printInfo: PrintInfo;
 }) {
   // Catalogue: from the page, then refreshed from /api/pos/catalog (served from the service-worker copy when offline).
   const [catalog, setCatalog] = useState({ items: initialItems, categories: initialCategories, settings: initialSettings });
@@ -88,6 +109,7 @@ export function Till({
   const [modal, setModal] = useState<"discount" | "pay" | null>(null);
   const [mobileCart, setMobileCart] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
+  const [deliveryDone, setDeliveryDone] = useState<DeliveryDoneData | null>(null);
   const [online, setOnline] = useState(true);
   const [restored, setRestored] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -228,6 +250,30 @@ export function Till({
   );
   const itemCount = lines.length;
 
+  /** The bill as printed, built on the device (works offline; totals equal the server's, see expectedTotal). */
+  const buildReceipt = (receiptNo: string, payments: PayLine[], change: string): ReceiptData => {
+    const rs = (v: Num) => formatRs(v, { symbol: false });
+    return {
+      storeName: printInfo.storeName,
+      branchName: printInfo.branchName,
+      branchAddress: printInfo.branchAddress,
+      branchPhone: printInfo.branchPhone,
+      header: printInfo.header,
+      footer: printInfo.footer,
+      receiptNo,
+      dateTime: new Date().toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" }),
+      cashier: printInfo.cashierName,
+      items: live.map((l, i) => ({ name: l.item.name, qty: formatQty(l.quantity), unit: l.item.unit === "CUSTOM" ? ` ${l.item.unitLabel}` : l.item.unitLabel, rate: rs(l.item.price ?? l.openPrice ?? "0"), amount: rs(totals.lineTotals[i]) })),
+      subtotal: rs(totals.subtotal),
+      discount: totals.discount.greaterThan(0) ? rs(totals.discount) : null,
+      tax: totals.tax.greaterThan(0) ? { label: config.taxLabel, amount: rs(totals.tax) } : null,
+      rounding: totals.rounding.isZero() ? null : rs(totals.rounding),
+      total: rs(totals.grandTotal),
+      payments: payments.map((p) => ({ label: METHOD_LABEL[p.method] ?? p.method, amount: rs(d(num(p.amount))) })),
+      change: rs(change),
+    };
+  };
+
   /** Keeps a finished sale on this device; it is sent by syncNow. */
   const saveOffline = async (payments: PayLine[]) => {
     const payload = {
@@ -247,7 +293,8 @@ export function Till({
     try {
       localStorage.removeItem(storageKey);
     } catch {}
-    setDone({ kind: "offline", ref: billKey.slice(0, 8).toUpperCase(), total: payload.grandTotal, change });
+    const ref = billKey.slice(0, 8).toUpperCase();
+    setDone({ kind: "offline", ref, total: payload.grandTotal, change, receipt: buildReceipt(`PENDING ${ref}`, payments, change) });
   };
 
 
@@ -352,6 +399,7 @@ export function Till({
     setDiscount(null);
     setBillKey(uuid());
     setDone(null);
+    setDeliveryDone(null);
     setNotice(null);
     setModal(null);
     setMobileCart(false);
@@ -362,6 +410,7 @@ export function Till({
   };
 
   if (done) return <DoneScreen done={done} onNew={newBill} />;
+  if (deliveryDone) return <DeliveryDone data={deliveryDone} onNew={newBill} />;
 
   return (
     <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -539,7 +588,7 @@ export function Till({
             Discount
           </button>
           <button type="button" disabled={!lines.length || goneCount > 0} onClick={() => setModal("pay")} className="h-14 rounded-xl bg-brand-red text-lg font-extrabold text-white shadow-lg shadow-brand-red/25 hover:bg-brand-red-dark disabled:opacity-40">
-            Pay {lines.length ? formatRs(totals.grandTotal) : ""} <span className="hidden text-sm font-semibold opacity-75 lg:inline">(F9)</span>
+            {mode === "delivery" ? "Customer & delivery" : "Pay"} {lines.length ? formatRs(totals.grandTotal) : ""} <span className="hidden text-sm font-semibold opacity-75 lg:inline">(F9)</span>
           </button>
         </div>
       </section>
@@ -582,7 +631,30 @@ export function Till({
           }}
         />
       )}
-      {modal === "pay" && (
+      {modal === "pay" && mode === "delivery" && (
+        <DeliveryDialog
+          total={totals.grandTotal.toFixed(2)}
+          online={online}
+          onClose={() => setModal(null)}
+          lines={live.map((l, i) => ({ name: l.item.name, qty: formatQty(l.quantity), unit: l.item.unitLabel, amount: formatRs(totals.lineTotals[i], { symbol: false }) }))}
+          printInfo={printInfo}
+          request={{
+            idempotencyKey: billKey,
+            lines: live.map((l) => ({ productId: l.item.productId, variantId: l.item.variantId, quantity: l.quantity, openPrice: l.item.price === null ? l.openPrice : null })),
+            discount,
+            expectedTotal: totals.grandTotal.toFixed(2),
+          }}
+          onSaved={(data) => {
+            try {
+              localStorage.removeItem(storageKey);
+            } catch {}
+            setModal(null);
+            setDeliveryDone(data);
+          }}
+          onPricesChanged={() => void loadCatalog()}
+        />
+      )}
+      {modal === "pay" && mode === "sale" && (
         <PayDialog
           total={totals.grandTotal}
           online={online}
@@ -612,7 +684,7 @@ export function Till({
               try {
                 localStorage.removeItem(storageKey);
               } catch {}
-              setDone({ kind: "online", sale: res.sale });
+              setDone({ kind: "online", sale: res.sale, receipt: buildReceipt(res.sale.receiptNo, payments, res.sale.changeDue) });
               return null;
             }
             persist(false);
@@ -872,9 +944,15 @@ function DoneScreen({ done, onNew }: { done: Done; onNew: () => void }) {
         <p className="mt-4 text-sm text-muted">Total</p>
         <p className="text-3xl font-extrabold tabular-nums">{formatRs(total)}</p>
         {d(change).greaterThan(0) && <p className="mt-3 rounded-xl bg-amber-50 py-3 text-xl font-extrabold text-amber-900">Change: {formatRs(change)}</p>}
+        <PrintButtons
+          className="mt-4"
+          label="Print bill"
+          node={(mm) => <ReceiptPaper data={done.receipt} mm={mm} />}
+          bytes={(w, cut) => escpos(receiptLines(done.receipt, w), { cut })}
+        />
         {!offline && (
-          <a href={`/sales/${done.sale.id}`} className="mt-4 block text-sm font-semibold text-navy-900 underline">
-            View / print receipt
+          <a href={`/sales/${done.sale.id}`} className="mt-3 block text-sm font-semibold text-navy-900 underline">
+            View bill
           </a>
         )}
         <button type="button" autoFocus onClick={onNew} className="mt-4 h-14 w-full rounded-xl bg-navy-900 text-lg font-bold text-white">
