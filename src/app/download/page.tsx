@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { APP_BUILDS, GITHUB_RELEASES, RELEASE_NOTES, type AppBuild } from "@/lib/app-release";
+import { APP_BUILDS, GITHUB_MIRROR, RELEASE_NOTES, type AppBuild } from "@/lib/app-release";
 import { getCurrentUser } from "@/lib/auth/guard";
 
 export const metadata: Metadata = { title: "Download App" };
@@ -99,7 +99,7 @@ export default async function DownloadPage() {
             ))}
           </ul>
           <p className="mt-3 text-xs text-muted">
-            Also available from <a href={GITHUB_RELEASES} className="underline" rel="noopener noreferrer" target="_blank">GitHub Releases</a>.
+            The same files are also on <a href={GITHUB_MIRROR} className="underline" rel="noopener noreferrer" target="_blank">GitHub</a> (check the SHA-256 above).
           </p>
         </section>
       </div>
