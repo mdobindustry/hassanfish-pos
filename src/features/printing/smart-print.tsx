@@ -84,7 +84,22 @@ function PrintSheet({ doc, onDone }: { doc: Doc; onDone: () => void }) {
 }
 
 /** "Print" + "Choose printer…" buttons with the result message. */
-export function PrintButtons({ label, node, bytes, onPrinted, className = "" }: { label: string; node: (mm: 58 | 80) => ReactNode; bytes: (w: 32 | 48, cut: boolean) => Uint8Array; onPrinted?: () => void; className?: string }) {
+export function PrintButtons({
+  label,
+  node,
+  bytes,
+  onPrinted,
+  autoPrint = false,
+  className = "",
+}: {
+  label: string;
+  node: (mm: 58 | 80) => ReactNode;
+  bytes: (w: 32 | 48, cut: boolean) => Uint8Array;
+  onPrinted?: () => void;
+  /** Print once as soon as this appears (the cashier already chose "Print bill" / "Confirm & print slip"). */
+  autoPrint?: boolean;
+  className?: string;
+}) {
   const { print, sheet } = useSmartPrint();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
@@ -94,14 +109,24 @@ export function PrintButtons({ label, node, bytes, onPrinted, className = "" }: 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBtName(bluetoothSupported() ? (loadPrefs().name ?? null) : null);
   }, []);
+  const autoDone = useRef(false);
   const run = async (dialog: boolean) => {
     setBusy(true);
     setMsg(null);
     const r = await print({ node, bytes, dialog });
     setBusy(false);
-    setMsg(r.error ? { text: r.error, error: true } : r.via === "bluetooth" ? { text: `Sent to ${btName}.` } : null);
+    setMsg(r.error ? { text: r.error, error: true } : r.via === "bluetooth" ? { text: `Sent to ${loadPrefs().name ?? "the printer"}.` } : null);
     onPrinted?.();
   };
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  useEffect(() => {
+    if (!autoPrint || autoDone.current) return;
+    autoDone.current = true;
+    void runRef.current(false);
+  }, [autoPrint]);
   return (
     <div className={className}>
       <div className="grid grid-cols-[1fr_auto] gap-2">

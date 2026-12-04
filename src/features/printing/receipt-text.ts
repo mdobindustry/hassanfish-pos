@@ -21,7 +21,8 @@ export type ReceiptData = {
   rounding?: string | null;
   total: string;
   payments: { label: string; amount: string }[];
-  change: string;
+  /** null: no change line (delivery orders). */
+  change: string | null;
 };
 
 export type Width = 32 | 48;
@@ -99,7 +100,7 @@ export function receiptLines(r: ReceiptData, w: Width): Line[] {
   if (r.rounding) L.push({ text: twoCol("Rounding", r.rounding, w) });
   L.push({ text: twoCol("TOTAL Rs", r.total, w), bold: true });
   for (const p of r.payments) L.push({ text: twoCol(p.label, p.amount, w) });
-  L.push({ text: twoCol("Change", r.change, w) });
+  if (r.change !== null) L.push({ text: twoCol("Change", r.change, w) });
   L.push(rule);
   if (r.footer) for (const x of wrap(r.footer, w)) L.push({ text: x, center: true });
   return L;
@@ -114,7 +115,11 @@ export type SlipData = {
   orderNo: string;
   dateTime: string;
   service: string;
-  rider?: string | null;
+  riderName?: string | null;
+  riderPhone?: string | null;
+  riderVehicle?: string | null;
+  pickupAddress?: string | null;
+  pickupLocationUrl?: string | null;
   customerName: string;
   customerPhone: string;
   receiverPhone?: string | null;
@@ -137,7 +142,19 @@ export function slipLines(s: SlipData, w: Width): Line[] {
   L.push({ text: twoCol("Order", s.orderNo, w), bold: true });
   L.push({ text: twoCol("Date", s.dateTime, w) });
   L.push({ text: twoCol("Service", s.service, w) });
-  if (s.rider) L.push({ text: twoCol("Rider", s.rider, w) });
+  if (s.riderName || s.riderPhone || s.riderVehicle) {
+    L.push(rule);
+    L.push({ text: "RIDER", bold: true });
+    if (s.riderName) L.push({ text: twoCol("Name", s.riderName, w) });
+    if (s.riderPhone) L.push({ text: twoCol("Phone", s.riderPhone, w) });
+    if (s.riderVehicle) L.push({ text: twoCol("Bike No", s.riderVehicle, w), bold: true });
+  }
+  if (s.pickupAddress || s.pickupLocationUrl) {
+    L.push(rule);
+    L.push({ text: "PICKUP FROM", bold: true });
+    if (s.pickupAddress) for (const x of wrap(s.pickupAddress, w)) L.push({ text: x });
+    if (s.pickupLocationUrl) for (const x of wrap(s.pickupLocationUrl, w)) L.push({ text: x });
+  }
   L.push(rule);
   L.push({ text: "DELIVER TO", bold: true });
   for (const x of wrap(s.customerName, w)) L.push({ text: x, bold: true });

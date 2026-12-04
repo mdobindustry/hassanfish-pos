@@ -47,7 +47,11 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
     orderNo: o.orderNo,
     dateTime: dateTime.format(o.createdAt),
     service: serviceName(o.service, o.serviceOther),
-    rider: [o.riderName, o.riderPhone].filter(Boolean).join(" ") || null,
+    riderName: o.riderName,
+    riderPhone: o.riderPhone,
+    riderVehicle: o.riderVehicle,
+    pickupAddress: o.pickupAddress ?? o.branch.address,
+    pickupLocationUrl: o.pickupLocationUrl ?? o.branch.pickupLocationUrl,
     customerName: o.customerName,
     customerPhone: o.customerPhone,
     receiverPhone: o.receiverPhone,
@@ -59,7 +63,7 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
     paymentMethod: METHOD_LABEL[o.paymentMethod],
     note: o.note,
   };
-  const text = riderText({ ...o, storeName: settings.storeName, branchName: o.branch.name, pickupLocationUrl: o.branch.pickupLocationUrl, total: slip.total });
+  const text = riderText({ ...o, storeName: settings.storeName, branchName: o.branch.name, pickupAddress: slip.pickupAddress, pickupLocationUrl: slip.pickupLocationUrl ?? null, total: slip.total });
   const back = user.branch && user.branchIds.includes(o.branchId) ? "/deliveries" : "/admin/deliveries";
   return (
     <main className="mx-auto max-w-5xl px-4 py-5">
@@ -88,7 +92,28 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
                   <a href={`tel:${o.receiverPhone.replace(/[^\d+]/g, "")}`} className="font-semibold text-navy-900 underline">{o.receiverPhone}</a>
                 </Item>
               )}
-              <Item k="Service">{serviceName(o.service, o.serviceOther)}{o.riderName || o.riderPhone ? ` · ${[o.riderName, o.riderPhone].filter(Boolean).join(" ")}` : ""}</Item>
+              <Item k="Service">{serviceName(o.service, o.serviceOther)}</Item>
+              <Item k="Rider">
+                {o.riderName || o.riderPhone || o.riderVehicle ? (
+                  <>
+                    {o.riderName && <span>{o.riderName} </span>}
+                    {o.riderPhone && <a href={`tel:${o.riderPhone.replace(/[^\d+]/g, "")}`} className="font-semibold text-navy-900 underline">{o.riderPhone}</a>}
+                    {o.riderVehicle && <span className="ms-2 rounded bg-navy-100 px-1.5 py-0.5 font-mono text-sm font-bold">Bike {o.riderVehicle}</span>}
+                  </>
+                ) : (
+                  <span className="text-muted">Not added yet</span>
+                )}
+              </Item>
+              {(slip.pickupAddress || slip.pickupLocationUrl) && (
+                <div className="sm:col-span-2">
+                  <Item k="Pickup from">
+                    {slip.pickupAddress}
+                    {slip.pickupLocationUrl && (
+                      <a href={slip.pickupLocationUrl} target="_blank" rel="noopener noreferrer" className="block break-all font-semibold text-navy-900 underline">{slip.pickupLocationUrl}</a>
+                    )}
+                  </Item>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <Item k="Delivery address">{o.address}</Item>
               </div>
@@ -140,7 +165,7 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
           </section>
         </div>
         <DeliveryControls
-          order={{ id: o.id, status: o.status, paymentStatus: o.paymentStatus, riderName: o.riderName ?? "", riderPhone: o.riderPhone ?? "", service: o.service, serviceOther: o.serviceOther ?? "" }}
+          order={{ id: o.id, status: o.status, paymentStatus: o.paymentStatus, riderName: o.riderName ?? "", riderPhone: o.riderPhone ?? "", riderVehicle: o.riderVehicle ?? "", service: o.service, serviceOther: o.serviceOther ?? "" }}
           slip={slip}
           riderText={text}
           canUpdate={can(user, "delivery.update", { branchId: o.branchId })}

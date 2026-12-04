@@ -13,6 +13,8 @@ type Row = {
   address: string;
   service: string;
   serviceOther: string | null;
+  riderName: string | null;
+  riderVehicle: string | null;
   status: keyof typeof STATUS_LABEL;
   paymentStatus: keyof typeof PAY_STATUS_LABEL;
   grandTotal: { toString(): string };
@@ -29,7 +31,7 @@ export function DeliveryTable({ rows, showBranch }: { rows: Row[]; showBranch: b
         <tr>
           <th className={th}>Order</th>
           <th className={th}>Customer</th>
-          <th className={th}>Service</th>
+          <th className={th}>Service / rider</th>
           {showBranch && <th className={th}>Branch</th>}
           <th className={`${th} text-end`}>Total</th>
           <th className={th}>Payment</th>
@@ -51,7 +53,10 @@ export function DeliveryTable({ rows, showBranch }: { rows: Row[]; showBranch: b
             <span className="block text-xs text-muted">{o.customerPhone}</span>
             <span className="block max-w-[16rem] truncate text-xs text-muted">{o.address}</span>
           </td>
-          <td className={td}>{serviceName(o.service, o.serviceOther)}</td>
+          <td className={td}>
+            {serviceName(o.service, o.serviceOther)}
+            {(o.riderName || o.riderVehicle) && <span className="block text-xs text-muted">{[o.riderName, o.riderVehicle].filter(Boolean).join(" · ")}</span>}
+          </td>
           {showBranch && <td className={td}>{o.branch.code}</td>}
           <td className={`${td} text-end font-semibold tabular-nums`}>{formatRs(o.grandTotal.toString())}</td>
           <td className={td}>

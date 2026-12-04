@@ -56,6 +56,11 @@ describe("delivery slip text", () => {
     receiverPhone: "0321 7654321",
     address: "House 12, Street 4, Shaukat Town, near the green mosque, Lahore",
     locationUrl: "https://maps.app.goo.gl/AbCdEf123",
+    riderName: "Imran",
+    riderPhone: "0333 1112223",
+    riderVehicle: "LEA-1234",
+    pickupAddress: "Lahore Main, Ghazi Road",
+    pickupLocationUrl: "https://maps.app.goo.gl/Shop1",
     items: [{ name: "Rahu Fish", qty: "1.5", unit: "kg", amount: "1,200" }],
     total: "2,100",
     paymentStatus: "COLLECT" as const,
@@ -67,9 +72,10 @@ describe("delivery slip text", () => {
       const lines = slipLines(s, w);
       for (const l of lines) expect(l.text.length).toBeLessThanOrEqual(w);
       const t = lines.map((l) => l.text).join(" "); // wrapped lines joined back
-      for (const part of ["LHR-D00012", "Bykea", "Ayesha Khan", "0300 1234567", "Receiver: 0321 7654321", "Shaukat Town", "Rahu Fish", "COLLECT Rs 2,100"]) expect(t).toContain(part);
+      for (const part of ["LHR-D00012", "Bykea", "Ayesha Khan", "0300 1234567", "Receiver: 0321 7654321", "Shaukat Town", "Rahu Fish", "COLLECT Rs 2,100", "RIDER", "Imran", "0333 1112223", "LEA-1234", "PICKUP FROM", "Ghazi Road"]) expect(t).toContain(part);
       expect(lines.map((l) => l.text).join("")).toContain("https://maps.app.goo.gl/AbCdEf123"); // long links wrap mid-word
       expect(lines.some((l) => l.qr === s.locationUrl)).toBe(true);
+      expect(lines.filter((l) => l.qr).length).toBe(1); // only the customer's location as QR
     }
   });
   it("encodes the location as an ESC/POS QR code", async () => {

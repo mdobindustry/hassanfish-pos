@@ -27,7 +27,7 @@ export default async function AdminDeliveriesPage({ searchParams }: PageProps<"/
     ...(f.service && (SERVICES as readonly string[]).includes(f.service) && { service: f.service as "BYKEA" }),
     ...(f.status && (DELIVERY_STATUS as readonly string[]).includes(f.status) && { status: f.status as "PENDING" }),
     ...(f.pay && (PAY_STATUS as readonly string[]).includes(f.pay) && { paymentStatus: f.pay as "PAID" }),
-    ...(f.q && { OR: [{ orderNo: { contains: f.q.toUpperCase() } }, { customerName: { contains: f.q, mode: "insensitive" } }, { customerPhone: { contains: f.q } }, { receiverPhone: { contains: f.q } }, { address: { contains: f.q, mode: "insensitive" } }] }),
+    ...(f.q && { OR: [{ orderNo: { contains: f.q.toUpperCase() } }, { customerName: { contains: f.q, mode: "insensitive" } }, { customerPhone: { contains: f.q } }, { receiverPhone: { contains: f.q } }, { riderVehicle: { contains: f.q.toUpperCase() } }, { riderPhone: { contains: f.q } }, { address: { contains: f.q, mode: "insensitive" } }] }),
   };
   const [rows, total, agg, toCollect, branches] = await Promise.all([
     db.deliveryOrder.findMany({ where, orderBy: { createdAt: "desc" }, skip: (f.page - 1) * PAGE, take: PAGE, include: { branch: { select: { code: true } } } }),
@@ -70,7 +70,7 @@ export default async function AdminDeliveriesPage({ searchParams }: PageProps<"/
             {PAY_STATUS.map((s) => <option key={s} value={s}>{PAY_STATUS_LABEL[s]}</option>)}
           </select>
         </label>
-        <label className="text-xs font-semibold text-muted">Search<input name="q" defaultValue={f.q} placeholder="Name, phone, order no" className={sel} /></label>
+        <label className="text-xs font-semibold text-muted">Search<input name="q" defaultValue={f.q} placeholder="Name, phone, order or bike no" className={sel} /></label>
         <button className="h-10 self-end rounded-lg bg-navy-900 px-4 text-sm font-semibold text-white">Show</button>
       </form>
       <DeliveryTable rows={rows} showBranch={branches.length > 1} />

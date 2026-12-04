@@ -126,3 +126,37 @@ New coverage:
   - 380 px phone layout; saving is blocked offline
 
 In the browser tests `window.print` was replaced by a recorder, which checks what would be printed. **No physical slip or bill was printed** from this environment. Please do one test print on the shop printer.
+
+## One workflow at the counter: Print bill or Deliver order (5 Dec 2026, branch `feature/delivery-from-billing`)
+- The billing screen ends in two buttons, **Print bill** and **Deliver order**. The separate "New delivery order" screen was removed; its old link redirects to billing.
+- **Print bill** opens payment. **Confirm & print bill** saves the sale and prints the invoice automatically. No delivery form appears.
+- **Deliver order** opens the delivery form in two steps:
+  1. details: customer, rider including the bike/vehicle number, shop pickup with its map link, and payment
+  2. review
+  
+  **Confirm & print slip** saves the order and prints the rider slip automatically.
+- The customer's invoice can be printed separately from the slip.
+- **New database columns:** `riderVehicle`, `pickupAddress` and `pickupLocationUrl` on `DeliveryOrder`. The migration is additive.
+
+| Suite | Result |
+|---|---|
+| Unit + integration (Vitest) | **53/53** |
+| `tsc --noEmit`, `eslint` | clean |
+| `tests/e2e/phase1.mjs` | 11/11 |
+| `tests/e2e/phase2.mjs` (updated button names) | 13/13 |
+| `tests/e2e/pwa.mjs` (updated button names) | 10/10 |
+| `tests/e2e/delivery.mjs` (rewritten for the new flow) | 10/10 |
+
+The browser tests check:
+- both buttons are disabled on an empty bill
+- Print bill shows no delivery form, prints automatically and creates no delivery order
+- the pickup fields are pre-filled
+- validation, the review contents, and that Edit keeps the data
+- nothing is saved before Confirm
+- the database row holds the bike number and pickup details
+- the slip prints automatically and contains the rider, bike number, pickup and customer sections, and the print is counted
+- the customer bill is separate from the slip
+- the bike number is shown and searchable in admin
+- the 380 px layout, and that saving is blocked offline
+
+As before, printing was checked with a print recorder. **No physical printer was used.**

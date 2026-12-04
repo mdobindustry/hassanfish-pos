@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
-import { createDeliveryAction } from "@/features/delivery/actions";
-import { mapsLink, METHOD_LABEL, PAY_STATUS_LABEL, SERVICE_LABEL, SERVICES, serviceName } from "@/features/delivery/schema";
-import { escpos, slipLines, type SlipData } from "@/features/printing/receipt-text";
-import { SlipPaper } from "@/features/printing/papers";
+import { createDeliveryAction, slipPrintedAction } from "@/features/delivery/actions";
+import { customerSchema, mapsLink, METHOD_LABEL, PAY_STATUS_LABEL, SERVICE_LABEL, SERVICES, serviceName } from "@/features/delivery/schema";
+import { escpos, receiptLines, slipLines, type ReceiptData, type SlipData } from "@/features/printing/receipt-text";
+import { ReceiptPaper, SlipPaper } from "@/features/printing/papers";
 import { PrintButtons } from "@/features/printing/smart-print";
 import { formatRs } from "@/lib/calculations/money";
 import { riderText } from "@/features/delivery/rider-text";
@@ -17,7 +17,7 @@ type Request = {
   discount: { type: "AMOUNT" | "PERCENT"; value: string } | null;
   expectedTotal: string;
 };
-export type DeliveryDoneData = { id: string; orderNo: string; total: string; slip: SlipData; riderText: string; duplicate?: boolean };
+export type DeliveryDoneData = { id: string; orderNo: string; total: string; slip: SlipData; riderText: string; duplicate?: boolean; receipt?: ReceiptData };
 
 const field = "mt-1 block h-11 w-full rounded-lg border border-line px-3 text-base outline-none focus:border-navy-700 focus:ring-2 focus:ring-navy-700/15 aria-[invalid=true]:border-brand-red";
 const label = "block text-sm font-semibold text-ink";
@@ -30,6 +30,95 @@ function FieldError({ id, msg }: { id: string; msg?: string }) {
   ) : null;
 }
 
+type Form = {
+  customerName: string;
+  customerPhone: string;
+  receiverPhone: string;
+  address: string;
+  locationUrl: string;
+  service: (typeof SERVICES)[number];
+  serviceOther: string;
+  riderName: string;
+  riderPhone: string;
+  riderVehicle: string;
+  pickupAddress: string;
+  pickupLocationUrl: string;
+  paymentMethod: "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CARD" | "OTHER";
+  paymentStatus: "PAID" | "COLLECT" | "UNPAID";
+  note: string;
+};
+
+/** One text input with its label and error (error outside the label so it is not part of the name). */
+function Field({
+  k,
+  label: text,
+  hint,
+  value,
+  error,
+  onChange,
+  textarea,
+  link,
+  ...rest
+}: {
+  k: string;
+  label: string;
+  hint?: string;
+  value: string;
+  error?: string;
+  onChange: (v: string) => void;
+  textarea?: boolean;
+  link?: boolean;
+} & Pick<React.InputHTMLAttributes<HTMLInputElement>, "inputMode" | "placeholder" | "autoFocus" | "type" | "autoComplete" | "className">) {
+  const common = {
+    value,
+    "aria-invalid": !!error,
+    "aria-describedby": error ? `err-${k}` : undefined,
+  };
+  return (
+    <div className={rest.className}>
+      <label className={label}>
+        {text} {hint && <span className="font-normal text-muted">({hint})</span>}
+        {textarea ? (
+          <textarea className={`${field} h-auto py-2`} rows={2} placeholder={rest.placeholder} onChange={(e) => onChange(e.target.value)} {...common} />
+        ) : (
+          <div className="flex gap-2">
+            <input
+              className={field}
+              inputMode={rest.inputMode}
+              placeholder={rest.placeholder}
+              autoFocus={rest.autoFocus}
+              type={rest.type}
+              autoComplete={rest.autoComplete ?? "off"}
+              onChange={(e) => onChange(link ? e.target.value.trim() : e.target.value)}
+              {...common}
+            />
+            {link && /^https?:\/\//.test(value) && (
+              <a href={value} target="_blank" rel="noopener noreferrer" className="mt-1 grid h-11 shrink-0 place-items-center rounded-lg border border-line px-3 text-sm font-semibold">
+                Open
+              </a>
+            )}
+          </div>
+        )}
+      </label>
+      <FieldError id={`err-${k}`} msg={error} />
+    </div>
+  );
+}
+
+function ReviewRow({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[7.5rem_1fr] gap-2 py-1.5 text-sm">
+      <dt className="text-muted">{k}</dt>
+      <dd className="min-w-0 font-semibold break-words text-ink">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * "Deliver order" from the billing screen: the bill's items are already chosen.
+ * Step 1 — customer, rider (incl. bike number), pickup and payment details.
+ * Step 2 — review everything, then confirm: the order is saved and the rider slip prints.
+ */
 export function DeliveryDialog({
   total,
   online,
@@ -49,26 +138,44 @@ export function DeliveryDialog({
   onSaved: (d: DeliveryDoneData) => void;
   onPricesChanged: () => void;
 }) {
-  const [c, setC] = useState({
+  const [c, setC] = useState<Form>({
     customerName: "",
     customerPhone: "",
     receiverPhone: "",
     address: "",
     locationUrl: "",
-    service: "BYKEA" as (typeof SERVICES)[number],
+    service: "BYKEA",
     serviceOther: "",
     riderName: "",
     riderPhone: "",
-    paymentMethod: "CASH" as "CASH" | "BANK_TRANSFER" | "MOBILE_WALLET" | "CARD" | "OTHER",
-    paymentStatus: "COLLECT" as "PAID" | "COLLECT" | "UNPAID",
+    riderVehicle: "",
+    pickupAddress: [printInfo.branchName, printInfo.branchAddress].filter(Boolean).join(", "),
+    pickupLocationUrl: printInfo.pickupLocationUrl ?? "",
+    paymentMethod: "CASH",
+    paymentStatus: "COLLECT",
     note: "",
   });
+  const [step, setStep] = useState<"form" | "review">("form");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const set = (k: keyof typeof c, v: string) => {
+  const set = (k: keyof Form, v: string) => {
     setC((x) => ({ ...x, [k]: v }));
     setErrors((e) => ({ ...e, [k]: "" }));
+  };
+  const err = (k: string) => errors[k] || undefined;
+
+  const review = () => {
+    setError("");
+    const r = customerSchema.safeParse(c);
+    if (!r.success) {
+      const fe: Record<string, string> = {};
+      for (const i of r.error.issues) if (i.path[0]) fe[String(i.path[0])] ??= i.message;
+      setErrors(fe);
+      setError("Please check the highlighted fields.");
+      return;
+    }
+    setStep("review");
   };
 
   const save = () =>
@@ -78,15 +185,17 @@ export function DeliveryDialog({
       try {
         res = await createDeliveryAction({ ...request, customer: c });
       } catch {
-        setError("Not saved — no answer from the server. Check the internet and press Save again (it will not be saved twice).");
+        setError("Not saved — no answer from the server. Check the internet and press Confirm again (it will not be saved twice).");
         return;
       }
       if (!res.ok) {
         setErrors(res.fieldErrors ?? {});
         setError(res.error);
+        if (res.fieldErrors && Object.keys(res.fieldErrors).length) setStep("form");
         if (res.pricesChanged) onPricesChanged();
         return;
       }
+      const vehicle = c.riderVehicle.trim().toUpperCase();
       const slip: SlipData = {
         storeName: printInfo.storeName,
         branchName: printInfo.branchName,
@@ -95,7 +204,11 @@ export function DeliveryDialog({
         orderNo: res.order.orderNo,
         dateTime: new Date().toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" }),
         service: serviceName(c.service, c.serviceOther),
-        rider: [c.riderName, c.riderPhone].filter(Boolean).join(" ") || null,
+        riderName: c.riderName.trim() || null,
+        riderPhone: c.riderPhone.trim() || null,
+        riderVehicle: vehicle || null,
+        pickupAddress: c.pickupAddress.trim() || null,
+        pickupLocationUrl: c.pickupLocationUrl || null,
         customerName: c.customerName,
         customerPhone: c.customerPhone,
         receiverPhone: c.receiverPhone || null,
@@ -113,212 +226,185 @@ export function DeliveryDialog({
         total: res.order.grandTotal,
         duplicate: res.order.duplicate,
         slip,
-        riderText: riderText({ ...c, orderNo: res.order.orderNo, storeName: printInfo.storeName, branchName: printInfo.branchName, pickupLocationUrl: printInfo.pickupLocationUrl, total: slip.total }),
+        riderText: riderText({ ...c, riderVehicle: vehicle, orderNo: res.order.orderNo, storeName: printInfo.storeName, branchName: printInfo.branchName, total: slip.total }),
       });
     });
 
-  const err = (k: string) => errors[k] || undefined;
-
+  const legend = "text-xs font-bold tracking-wider text-muted uppercase";
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/50 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && !pending && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Delivery details" className="max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-navy-900">Delivery order · {formatRs(total)}</h2>
+      <div role="dialog" aria-modal="true" aria-label="Delivery details" className="max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl">
+        <div className="mb-1 flex items-center justify-between">
+          <h2 className="text-lg font-bold text-navy-900">Deliver order · {formatRs(total)}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full hover:bg-navy-100">
             ✕
           </button>
         </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-          className="space-y-3"
-          noValidate
-        >
-          <fieldset className="space-y-3">
-            <legend className="text-xs font-bold tracking-wider text-muted uppercase">Customer</legend>
-            <div>
-              <label className={label}>
-                Name
-                <input
-                  autoFocus
-                  className={field}
-                  value={c.customerName}
-                  onChange={(e) => set("customerName", e.target.value)}
-                  aria-invalid={!!err("customerName")}
-                  aria-describedby={err("customerName") ? "err-customerName" : undefined}
-                  autoComplete="off"
-                />
-              </label>
-              <FieldError id="err-customerName" msg={err("customerName")} />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={label}>
-                  Phone
-                  <input
-                    className={field}
-                    inputMode="tel"
-                    value={c.customerPhone}
-                    onChange={(e) => set("customerPhone", e.target.value)}
-                    placeholder="0300 1234567"
-                    aria-invalid={!!err("customerPhone")}
-                    aria-describedby={err("customerPhone") ? "err-customerPhone" : undefined}
-                  />
-                </label>
-                <FieldError id="err-customerPhone" msg={err("customerPhone")} />
-              </div>
-              <div>
-                <label className={label}>
-                  Receiver phone <span className="font-normal text-muted">(if different)</span>
-                  <input
-                    className={field}
-                    inputMode="tel"
-                    value={c.receiverPhone}
-                    onChange={(e) => set("receiverPhone", e.target.value)}
-                    aria-invalid={!!err("receiverPhone")}
-                    aria-describedby={err("receiverPhone") ? "err-receiverPhone" : undefined}
-                  />
-                </label>
-                <FieldError id="err-receiverPhone" msg={err("receiverPhone")} />
-              </div>
-            </div>
-            <div>
-              <label className={label}>
-                Delivery address
-                <textarea
-                  className={`${field} h-auto py-2`}
-                  rows={2}
-                  value={c.address}
-                  onChange={(e) => set("address", e.target.value)}
-                  placeholder="House, street, area, landmark"
-                  aria-invalid={!!err("address")}
-                  aria-describedby={err("address") ? "err-address" : undefined}
-                />
-              </label>
-              <FieldError id="err-address" msg={err("address")} />
-            </div>
-            <div>
-              <label className={label}>
-                Location link <span className="font-normal text-muted">(Google Maps → Share, or WhatsApp location)</span>
-                <div className="flex gap-2">
-                  <input
-                    className={field}
-                    type="url"
-                    inputMode="url"
-                    value={c.locationUrl}
-                    onChange={(e) => set("locationUrl", e.target.value.trim())}
-                    placeholder="https://maps.app.goo.gl/…"
-                    aria-invalid={!!err("locationUrl")}
-                    aria-describedby={err("locationUrl") ? "err-locationUrl" : undefined}
-                  />
-                  {/^https?:\/\//.test(c.locationUrl) && (
-                    <a href={c.locationUrl} target="_blank" rel="noopener noreferrer" className="mt-1 grid h-11 shrink-0 place-items-center rounded-lg border border-line px-3 text-sm font-semibold">
-                      Open
-                    </a>
-                  )}
-                </div>
-              </label>
-              <FieldError id="err-locationUrl" msg={err("locationUrl")} />
-            </div>
-          </fieldset>
+        <ol className="mb-4 flex gap-2 text-xs font-semibold" aria-label="Steps">
+          <li className={`rounded-full px-2.5 py-1 ${step === "form" ? "bg-navy-900 text-white" : "bg-navy-100 text-navy-900"}`} aria-current={step === "form" ? "step" : undefined}>1. Details</li>
+          <li className={`rounded-full px-2.5 py-1 ${step === "review" ? "bg-navy-900 text-white" : "bg-navy-100 text-navy-900"}`} aria-current={step === "review" ? "step" : undefined}>2. Review &amp; print slip</li>
+        </ol>
 
-          <fieldset className="space-y-3 border-t border-line pt-3">
-            <legend className="text-xs font-bold tracking-wider text-muted uppercase">Delivery</legend>
-            <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Delivery service">
-              {SERVICES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={c.service === s}
-                  onClick={() => set("service", s)}
-                  className="h-11 rounded-lg border border-line text-sm font-semibold aria-checked:border-navy-900 aria-checked:bg-navy-900 aria-checked:text-white"
-                >
-                  {SERVICE_LABEL[s]}
-                </button>
-              ))}
-            </div>
-            {c.service === "OTHER" && (
-              <div>
-                <label className={label}>
-                  Service name
-                  <input
-                    className={field}
-                    value={c.serviceOther}
-                    onChange={(e) => set("serviceOther", e.target.value)}
-                    aria-invalid={!!err("serviceOther")}
-                    aria-describedby={err("serviceOther") ? "err-serviceOther" : undefined}
-                  />
-                </label>
-                <FieldError id="err-serviceOther" msg={err("serviceOther")} />
+        {step === "form" ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              review();
+            }}
+            className="space-y-4"
+            noValidate
+          >
+            <fieldset className="space-y-3">
+              <legend className={legend}>Customer</legend>
+              <Field k="customerName" label="Customer name" autoFocus value={c.customerName} error={err("customerName")} onChange={(v) => set("customerName", v)} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field k="customerPhone" label="Customer phone" inputMode="tel" placeholder="0300 1234567" value={c.customerPhone} error={err("customerPhone")} onChange={(v) => set("customerPhone", v)} />
+                <Field k="receiverPhone" label="Receiver phone" hint="if different" inputMode="tel" value={c.receiverPhone} error={err("receiverPhone")} onChange={(v) => set("receiverPhone", v)} />
               </div>
-            )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className={label}>
-                Rider name <span className="font-normal text-muted">(optional)</span>
-                <input className={field} value={c.riderName} onChange={(e) => set("riderName", e.target.value)} />
-              </label>
-              <div>
-                <label className={label}>
-                  Rider phone <span className="font-normal text-muted">(optional)</span>
-                  <input
-                    className={field}
-                    inputMode="tel"
-                    value={c.riderPhone}
-                    onChange={(e) => set("riderPhone", e.target.value)}
-                    aria-invalid={!!err("riderPhone")}
-                    aria-describedby={err("riderPhone") ? "err-riderPhone" : undefined}
-                  />
-                </label>
-                <FieldError id="err-riderPhone" msg={err("riderPhone")} />
-              </div>
-            </div>
-          </fieldset>
+              <Field k="address" label="Delivery address" textarea placeholder="House, street, area, landmark" value={c.address} error={err("address")} onChange={(v) => set("address", v)} />
+              <Field k="locationUrl" label="Google Maps location link" hint="customer's shared location" link type="url" inputMode="url" placeholder="https://maps.app.goo.gl/…" value={c.locationUrl} error={err("locationUrl")} onChange={(v) => set("locationUrl", v)} />
+            </fieldset>
 
-          <fieldset className="space-y-3 border-t border-line pt-3">
-            <legend className="text-xs font-bold tracking-wider text-muted uppercase">Payment</legend>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment status">
-              {(["COLLECT", "PAID", "UNPAID"] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  role="radio"
-                  aria-checked={c.paymentStatus === p}
-                  onClick={() => set("paymentStatus", p)}
-                  className="h-11 rounded-lg border border-line px-1 text-sm font-semibold aria-checked:border-navy-900 aria-checked:bg-navy-900 aria-checked:text-white"
-                >
-                  {PAY_STATUS_LABEL[p]}
-                </button>
-              ))}
-            </div>
-            <label className={label}>
-              Method
-              <select className={field} value={c.paymentMethod} onChange={(e) => set("paymentMethod", e.target.value)}>
-                {Object.entries(METHOD_LABEL).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
+            <fieldset className="space-y-3 border-t border-line pt-3">
+              <legend className={legend}>Rider</legend>
+              <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Delivery service">
+                {SERVICES.map((sv) => (
+                  <button
+                    key={sv}
+                    type="button"
+                    role="radio"
+                    aria-checked={c.service === sv}
+                    onClick={() => set("service", sv)}
+                    className="h-11 rounded-lg border border-line text-sm font-semibold aria-checked:border-navy-900 aria-checked:bg-navy-900 aria-checked:text-white"
+                  >
+                    {SERVICE_LABEL[sv]}
+                  </button>
                 ))}
-              </select>
-            </label>
-            <label className={label}>
-              Note <span className="font-normal text-muted">(optional, printed on the slip)</span>
-              <input className={field} value={c.note} onChange={(e) => set("note", e.target.value)} />
-            </label>
-          </fieldset>
+              </div>
+              {c.service === "OTHER" && <Field k="serviceOther" label="Service name" value={c.serviceOther} error={err("serviceOther")} onChange={(v) => set("serviceOther", v)} />}
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field k="riderName" label="Rider name" hint="if known" value={c.riderName} error={err("riderName")} onChange={(v) => set("riderName", v)} />
+                <Field k="riderPhone" label="Rider phone" inputMode="tel" value={c.riderPhone} error={err("riderPhone")} onChange={(v) => set("riderPhone", v)} />
+                <Field k="riderVehicle" label="Bike / vehicle no." placeholder="LEA-1234" value={c.riderVehicle} error={err("riderVehicle")} onChange={(v) => set("riderVehicle", v.toUpperCase())} />
+              </div>
+            </fieldset>
 
-          {error && (
-            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">
-              {error}
-            </p>
-          )}
-          {!online && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Delivery orders need internet. Connect and try again.</p>}
-          <button type="submit" disabled={pending || !online} className="h-14 w-full rounded-xl bg-brand-red text-lg font-extrabold text-white disabled:opacity-40">
-            {pending ? "Saving…" : "Save order & make slip"}
-          </button>
-        </form>
+            <fieldset className="space-y-3 border-t border-line pt-3">
+              <legend className={legend}>Shop pickup</legend>
+              <Field k="pickupAddress" label="Pickup location" value={c.pickupAddress} error={err("pickupAddress")} onChange={(v) => set("pickupAddress", v)} />
+              <Field k="pickupLocationUrl" label="Pickup Google Maps link" link type="url" inputMode="url" placeholder="https://maps.app.goo.gl/…" value={c.pickupLocationUrl} error={err("pickupLocationUrl")} onChange={(v) => set("pickupLocationUrl", v)} />
+              {!printInfo.pickupLocationUrl && <p className="text-xs text-muted">Tip: a manager can save the shop link once under Branch, then it fills in automatically.</p>}
+            </fieldset>
+
+            <fieldset className="space-y-3 border-t border-line pt-3">
+              <legend className={legend}>Payment</legend>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment status">
+                {(["COLLECT", "PAID", "UNPAID"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    role="radio"
+                    aria-checked={c.paymentStatus === p}
+                    onClick={() => set("paymentStatus", p)}
+                    className="h-11 rounded-lg border border-line px-1 text-sm font-semibold aria-checked:border-navy-900 aria-checked:bg-navy-900 aria-checked:text-white"
+                  >
+                    {PAY_STATUS_LABEL[p]}
+                  </button>
+                ))}
+              </div>
+              <label className={label}>
+                Payment method
+                <select className={field} value={c.paymentMethod} onChange={(e) => set("paymentMethod", e.target.value)}>
+                  {Object.entries(METHOD_LABEL).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Field k="note" label="Note" hint="optional, printed on the slip" value={c.note} error={err("note")} onChange={(v) => set("note", v)} />
+            </fieldset>
+
+            {error && (
+              <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">
+                {error}
+              </p>
+            )}
+            <button type="submit" className="h-14 w-full rounded-xl bg-navy-900 text-lg font-extrabold text-white">
+              Next: review →
+            </button>
+          </form>
+        ) : (
+          <div className="space-y-4">
+            <section aria-label="Order">
+              <h3 className={legend}>Order</h3>
+              <dl className="divide-y divide-line">
+                <ReviewRow k="Order no.">Given when you confirm (e.g. {printInfo.branchCode ? `${printInfo.branchCode}-D00001` : "LHR-D00001"})</ReviewRow>
+              </dl>
+              <ul className="mt-1 divide-y divide-line rounded-lg border border-line text-sm">
+                {lines.map((l, i) => (
+                  <li key={i} className="flex justify-between gap-2 px-3 py-1.5">
+                    <span>
+                      {l.qty}
+                      {l.unit} {l.name}
+                    </span>
+                    <span className="font-semibold tabular-nums">{l.amount}</span>
+                  </li>
+                ))}
+                <li className="flex justify-between gap-2 bg-offwhite px-3 py-2 font-bold">
+                  <span>Total</span>
+                  <span className="tabular-nums">{formatRs(total)}</span>
+                </li>
+              </ul>
+            </section>
+            <section aria-label="Customer">
+              <h3 className={legend}>Customer</h3>
+              <dl className="divide-y divide-line">
+                <ReviewRow k="Name">{c.customerName}</ReviewRow>
+                <ReviewRow k="Phone">{c.customerPhone}</ReviewRow>
+                {c.receiverPhone && <ReviewRow k="Receiver">{c.receiverPhone}</ReviewRow>}
+                <ReviewRow k="Address">{c.address}</ReviewRow>
+                <ReviewRow k="Location">{c.locationUrl ? <a href={c.locationUrl} target="_blank" rel="noopener noreferrer" className="break-all underline">{c.locationUrl}</a> : <span className="text-amber-700">No map link</span>}</ReviewRow>
+              </dl>
+            </section>
+            <section aria-label="Rider">
+              <h3 className={legend}>Rider</h3>
+              <dl className="divide-y divide-line">
+                <ReviewRow k="Service">{serviceName(c.service, c.serviceOther)}</ReviewRow>
+                <ReviewRow k="Rider">{[c.riderName, c.riderPhone].filter(Boolean).join(" · ") || <span className="text-muted">—</span>}</ReviewRow>
+                <ReviewRow k="Bike no.">{c.riderVehicle || <span className="text-amber-700">Not entered</span>}</ReviewRow>
+                <ReviewRow k="Pickup">
+                  {c.pickupAddress || "—"}
+                  {c.pickupLocationUrl && <span className="block font-normal break-all">{c.pickupLocationUrl}</span>}
+                </ReviewRow>
+              </dl>
+            </section>
+            <section aria-label="Payment">
+              <h3 className={legend}>Payment</h3>
+              <dl className="divide-y divide-line">
+                <ReviewRow k="Status">{PAY_STATUS_LABEL[c.paymentStatus]}</ReviewRow>
+                <ReviewRow k="Method">{METHOD_LABEL[c.paymentMethod]}</ReviewRow>
+                {c.paymentStatus === "COLLECT" && <ReviewRow k="Rider collects">{formatRs(total)}</ReviewRow>}
+                {c.note && <ReviewRow k="Note">{c.note}</ReviewRow>}
+              </dl>
+            </section>
+
+            {error && (
+              <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">
+                {error}
+              </p>
+            )}
+            {!online && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Delivery orders need internet. Connect and try again.</p>}
+            <div className="grid grid-cols-[auto_1fr] gap-2">
+              <button type="button" disabled={pending} onClick={() => setStep("form")} className="h-14 rounded-xl border border-line px-4 font-semibold text-navy-900 hover:bg-navy-100 disabled:opacity-40">
+                ← Edit
+              </button>
+              <button type="button" disabled={pending || !online} onClick={save} className="h-14 rounded-xl bg-brand-red text-lg font-extrabold text-white disabled:opacity-40">
+                {pending ? "Saving…" : "Confirm & print slip"}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -327,7 +413,7 @@ export function DeliveryDialog({
 export function DeliveryDone({ data, onNew }: { data: DeliveryDoneData; onNew: () => void }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Enter" && !(e.target as HTMLElement).closest("button") && onNew();
+    const onKey = (e: KeyboardEvent) => e.key === "Enter" && !(e.target as HTMLElement).closest("button,a") && onNew();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onNew]);
@@ -341,9 +427,25 @@ export function DeliveryDone({ data, onNew }: { data: DeliveryDoneData; onNew: (
         <p className="font-mono text-sm text-muted">{data.orderNo}</p>
         <p className="mt-3 text-3xl font-extrabold tabular-nums">{formatRs(data.total)}</p>
         <p className="mt-1 text-sm font-semibold">
-          {data.slip.service} · {data.slip.paymentStatus === "COLLECT" ? "Rider collects cash" : PAY_STATUS_LABEL[data.slip.paymentStatus]}
+          {data.slip.service}
+          {data.slip.riderVehicle ? ` · Bike ${data.slip.riderVehicle}` : ""} · {data.slip.paymentStatus === "COLLECT" ? "Rider collects cash" : PAY_STATUS_LABEL[data.slip.paymentStatus]}
         </p>
-        <PrintButtons className="mt-4" label="Print rider slip" node={(mm) => <SlipPaper data={data.slip} mm={mm} />} bytes={(w, cut) => escpos(slipLines(data.slip, w), { cut })} />
+        <PrintButtons
+          className="mt-4"
+          label="Print rider slip"
+          autoPrint={!data.duplicate}
+          node={(mm) => <SlipPaper data={data.slip} mm={mm} />}
+          bytes={(w, cut) => escpos(slipLines(data.slip, w), { cut })}
+          onPrinted={() => void slipPrintedAction(data.id)}
+        />
+        {data.receipt && (
+          <PrintButtons
+            className="mt-2"
+            label="Print customer bill"
+            node={(mm) => <ReceiptPaper data={data.receipt!} mm={mm} />}
+            bytes={(w, cut) => escpos(receiptLines(data.receipt!, w), { cut })}
+          />
+        )}
         <button
           type="button"
           onClick={async () => {
@@ -362,7 +464,7 @@ export function DeliveryDone({ data, onNew }: { data: DeliveryDoneData; onNew: (
           View order
         </Link>
         <button type="button" onClick={onNew} className="mt-4 h-14 w-full rounded-xl bg-navy-900 text-lg font-bold text-white">
-          New delivery order
+          New bill (Enter)
         </button>
       </div>
     </div>

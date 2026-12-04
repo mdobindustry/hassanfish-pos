@@ -86,14 +86,25 @@ describe("delivery orders", () => {
     expect(!changed.ok && changed.pricesChanged).toBe(true);
   });
 
+  it("stores rider bike number and the shop pickup given at the counter", async () => {
+    const r = await createDeliveryOrder(cashier, ids.lhr, order({}, { riderName: "Imran", riderPhone: "0333 1112223", riderVehicle: "lea-1234", pickupAddress: "Lahore, Ghazi Road", pickupLocationUrl: "https://maps.app.goo.gl/Shop1" }));
+    if (!r.ok) throw new Error(r.error);
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id } });
+    expect(row).toMatchObject({ riderVehicle: "LEA-1234", pickupAddress: "Lahore, Ghazi Road", pickupLocationUrl: "https://maps.app.goo.gl/Shop1" });
+    const bad = await createDeliveryOrder(cashier, ids.lhr, order({}, { pickupLocationUrl: "javascript:alert(1)" }));
+    expect(!bad.ok && bad.fieldErrors?.pickupLocationUrl).toBeTruthy();
+    const long = await createDeliveryOrder(cashier, ids.lhr, order({}, { riderVehicle: "X".repeat(30) }));
+    expect(!long.ok && long.fieldErrors?.riderVehicle).toBeTruthy();
+  });
+
   it("status, rider and payment updates; finished orders are locked; other branches refused", async () => {
     const r = await createDeliveryOrder(cashier, ids.lhr, order());
     if (!r.ok) throw new Error(r.error);
-    expect((await updateDeliveryOrder(cashier, r.order.id, { riderName: "Imran", riderPhone: "0333 1112223", status: "DISPATCHED" })).ok).toBe(true);
+    expect((await updateDeliveryOrder(cashier, r.order.id, { riderName: "Imran", riderPhone: "0333 1112223", riderVehicle: " lea-1234 ", status: "DISPATCHED" })).ok).toBe(true);
     expect((await updateDeliveryOrder(other, r.order.id, { status: "DELIVERED" })).ok).toBe(false);
     expect((await updateDeliveryOrder(cashier, r.order.id, { status: "DELIVERED", paymentStatus: "PAID" })).ok).toBe(true);
     const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id } });
-    expect(row).toMatchObject({ status: "DELIVERED", paymentStatus: "PAID", riderName: "Imran" });
+    expect(row).toMatchObject({ status: "DELIVERED", paymentStatus: "PAID", riderName: "Imran", riderVehicle: "LEA-1234" });
     expect(row.dispatchedAt && row.deliveredAt && row.paidAt).toBeTruthy();
     expect((await updateDeliveryOrder(cashier, r.order.id, { status: "CANCELLED" })).ok).toBe(false);
   });

@@ -93,8 +93,8 @@ await step("offline: the till opens from cache, a sale is kept on the device and
   await till.waitForSelector("text=Offline — sales are kept on this device");
   await till.locator("button", { hasText: "Chicken Nuggets" }).tap();
   await till.locator("button", { hasText: "1 item(s)" }).tap();
-  await till.locator("section[aria-label='Current bill'] button", { hasText: "Pay" }).tap();
-  await till.click("button:has-text('Save sale offline')");
+  await till.locator("section[aria-label='Current bill'] button", { hasText: "Print bill" }).tap();
+  await till.click("button:has-text('Save offline & print bill')");
   await till.waitForSelector("text=Sale saved on this device");
   await till.click("button:has-text('New bill')");
   await till.reload();
