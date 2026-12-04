@@ -10,10 +10,10 @@ import { db } from "@/lib/db/client";
 import { can } from "@/lib/permissions";
 import { stockReport } from "@/features/inventory/report";
 import { stockQty } from "@/features/inventory/units";
+import { METHOD_LABEL as METHOD } from "@/lib/payment-methods";
 
 export const metadata: Metadata = { title: "Overview" };
 
-const METHOD: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank transfer", MOBILE_WALLET: "Mobile wallet", CARD: "Card", OTHER: "Other" };
 
 export default async function OverviewPage() {
   const user = await requirePermission("admin.view");

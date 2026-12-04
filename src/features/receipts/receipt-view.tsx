@@ -3,8 +3,8 @@ import type { Settings } from "@/features/settings/schema";
 import { formatQty, formatRs } from "@/lib/calculations/money";
 import { UNIT_LABEL } from "@/features/catalog/schema";
 import { dateTime } from "@/lib/dates";
+import { METHOD_LABEL as METHOD } from "@/lib/payment-methods";
 
-const METHOD: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank transfer", MOBILE_WALLET: "Mobile wallet", CARD: "Card", OTHER: "Other" };
 
 /**
  * On-screen receipt in the same layout as the thermal print (58 mm ≈ 32 characters, 80 mm ≈ 48).

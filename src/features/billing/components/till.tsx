@@ -13,7 +13,7 @@ import { DeliveryDialog, DeliveryDone, type DeliveryDoneData } from "@/features/
 import { ReceiptPaper } from "@/features/printing/papers";
 import { PrintButtons } from "@/features/printing/smart-print";
 import { escpos, receiptLines, type ReceiptData } from "@/features/printing/receipt-text";
-import { METHOD_LABEL } from "@/features/delivery/schema";
+import { METHOD_LABEL, NEW_PAYMENT_METHODS } from "@/lib/payment-methods";
 
 type Line = { id: string; item: TillItem; quantity: string; openPrice: string | null };
 type Saved = { lines: { itemKey: string; quantity: string; openPrice: string | null }[]; discount: BillDiscount; key: string; paying: boolean };
@@ -33,13 +33,7 @@ export type PrintInfo = {
   cashierName: string;
 };
 
-const METHODS: { key: PayLine["method"]; label: string }[] = [
-  { key: "CASH", label: "Cash" },
-  { key: "MOBILE_WALLET", label: "JazzCash / Easypaisa" },
-  { key: "BANK_TRANSFER", label: "Bank transfer" },
-  { key: "CARD", label: "Card" },
-  { key: "OTHER", label: "Other" },
-];
+const METHODS: { key: PayLine["method"]; label: string }[] = NEW_PAYMENT_METHODS.map((key) => ({ key, label: METHOD_LABEL[key] }));
 const uuid = () => crypto.randomUUID();
 /** User typing can be "1." or "." — treat anything not yet a number as 0 instead of throwing. */
 const num = (v: string | null | undefined) => (v && /^\d+(\.\d+)?$/.test(v) ? v : "0");
@@ -592,20 +586,20 @@ export function Till({
               type="button"
               disabled={!ready}
               onClick={() => setModal("pay")}
-              className="flex h-16 flex-col items-center justify-center rounded-xl bg-brand-red px-2 text-white shadow-lg shadow-brand-red/25 hover:bg-brand-red-dark disabled:opacity-40"
+              className="flex h-12 flex-col items-center justify-center rounded-lg bg-brand-red px-2 text-white shadow-md shadow-brand-red/20 hover:bg-brand-red-dark disabled:opacity-40"
             >
-              <span className="text-lg leading-tight font-extrabold">Print bill</span>
-              <span className="text-xs font-semibold opacity-85">In-store sale<span className="hidden lg:inline"> · F9</span></span>
+              <span className="text-base leading-tight font-extrabold">Print bill</span>
+              <span className="text-[11px] leading-tight font-semibold opacity-85">In-store sale<span className="hidden lg:inline"> · F9</span></span>
             </button>
             {perms.canDeliver && (
               <button
                 type="button"
                 disabled={!ready}
                 onClick={() => setModal("deliver")}
-                className="flex h-16 flex-col items-center justify-center rounded-xl bg-navy-900 px-2 text-white shadow-lg shadow-navy-900/25 hover:bg-navy-800 disabled:opacity-40"
+                className="flex h-12 flex-col items-center justify-center rounded-lg bg-navy-900 px-2 text-white shadow-md shadow-navy-900/20 hover:bg-navy-800 disabled:opacity-40"
               >
-                <span className="text-lg leading-tight font-extrabold">Deliver order</span>
-                <span className="text-xs font-semibold opacity-85">Courier / rider<span className="hidden lg:inline"> · F8</span></span>
+                <span className="text-base leading-tight font-extrabold">Deliver order</span>
+                <span className="text-[11px] leading-tight font-semibold opacity-85">Courier / rider<span className="hidden lg:inline"> · F8</span></span>
               </button>
             )}
           </div>
@@ -679,7 +673,7 @@ export function Till({
             setModal(null);
             const r = buildReceipt(data.orderNo, [], "0");
             const s = data.slip;
-            const pay = s.paymentStatus === "PAID" ? `Paid (${s.paymentMethod})` : s.paymentStatus === "COLLECT" ? "Cash on delivery" : "Unpaid";
+            const pay = s.cod ? "Cash on delivery" : `Paid (${s.paymentMethod})`;
             setDeliveryDone({ ...data, receipt: { ...r, total: s.total, payments: [{ label: pay, amount: s.total }], change: null } });
           }}
           onPricesChanged={() => void loadCatalog()}
@@ -924,7 +918,7 @@ function PayDialog({ total, online, onClose, onConfirm }: { total: Decimal; onli
       {payments.length < 4 && (
         <button
           type="button"
-          onClick={() => setPayments((ps) => [...ps, { method: ps.some((p) => p.method === "CASH") ? "MOBILE_WALLET" : "CASH", amount: due.greaterThan(0) ? due.toFixed(2) : "" }])}
+          onClick={() => setPayments((ps) => [...ps, { method: ps.some((p) => p.method === "CASH") ? "EASYPAISA" : "CASH", amount: due.greaterThan(0) ? due.toFixed(2) : "" }])}
           className="mt-2 text-sm font-semibold text-navy-900 hover:underline"
         >
           + Split payment

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ReceiptData, SlipData } from "./receipt-text";
+import { slipPayRows, type ReceiptData, type SlipData } from "./receipt-text";
 
 const paper = (mm: 58 | 80) => ({ width: `${mm}mm`, padding: "2mm 2.5mm", fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: mm === 58 ? "11px" : "12px", lineHeight: 1.35, color: "#000", background: "#fff" });
 const Row = ({ l, r, bold }: { l: string; r: string; bold?: boolean }) => (
@@ -65,7 +65,6 @@ export function QrImage({ text, size = 120 }: { text: string; size?: number }) {
   return src ? <img src={src} width={size} height={size} alt="QR code of the location link" data-qr-ready="1" style={{ display: "block", margin: "4px auto" }} /> : <div data-qr-pending="1" style={{ width: size, height: size, margin: "4px auto" }} />;
 }
 
-const PAY = { PAID: "PAID", COLLECT: "COLLECT FROM CUSTOMER", UNPAID: "UNPAID" } as const;
 
 /** Rider slip: shop, customer, phones, address, location (link + QR), items, amount and payment status. */
 export function SlipPaper({ data: s, mm }: { data: SlipData; mm: 58 | 80 }) {
@@ -126,10 +125,19 @@ export function SlipPaper({ data: s, mm }: { data: SlipData; mm: 58 | 80 }) {
         <Row key={k} l={`${i.qty}${i.unit} ${i.name}`} r={i.amount} />
       ))}
       <Rule />
-      <Row l="TOTAL Rs" r={s.total} bold />
-      <div style={{ textAlign: "center", fontWeight: 700, fontSize: "1.15em", border: "2px solid #000", padding: "3px 2px", marginTop: 4 }}>
-        {s.paymentStatus === "PAID" ? `PAID (${s.paymentMethod})` : s.paymentStatus === "COLLECT" ? `${PAY.COLLECT}: Rs ${s.total}` : PAY.UNPAID}
-      </div>
+      {slipPayRows(s).map((p, k) =>
+        p.box ? (
+          <div key={k} style={{ textAlign: "center", fontWeight: 700, fontSize: "1.15em", border: "2px solid #000", padding: "3px 2px", marginTop: 4 }}>
+            {p.l}
+          </div>
+        ) : p.r !== undefined ? (
+          <Row key={k} l={p.l} r={p.r} bold={p.bold} />
+        ) : (
+          <div key={k} style={{ textAlign: p.center ? "center" : undefined, fontWeight: p.bold ? 700 : undefined }}>
+            {p.l}
+          </div>
+        ),
+      )}
       {s.note && <div style={{ marginTop: 4 }}>Note: {s.note}</div>}
       <Rule />
     </div>

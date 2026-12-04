@@ -12,6 +12,7 @@ type Order = {
   id: string;
   status: "PENDING" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
   paymentStatus: "PAID" | "COLLECT" | "UNPAID";
+  cashOnDelivery: boolean;
   riderName: string;
   riderPhone: string;
   riderVehicle: string;
@@ -27,6 +28,12 @@ export function DeliveryControls({ order, slip, riderText, canUpdate }: { order:
   const [rider, setRider] = useState({ riderName: order.riderName, riderPhone: order.riderPhone, riderVehicle: order.riderVehicle, service: order.service, serviceOther: order.serviceOther });
   const [copied, setCopied] = useState(false);
   const finished = order.status === "DELIVERED" || order.status === "CANCELLED";
+  // COD: rider to collect → cash received. Older "unpaid" orders can be marked paid. Advance-paid orders cannot change.
+  const payChoices: ["PAID" | "COLLECT" | "UNPAID", string][] = order.cashOnDelivery
+    ? [["COLLECT", "Rider to collect"], ["PAID", "Cash received"]]
+    : order.paymentStatus === "UNPAID"
+      ? [["UNPAID", PAY_STATUS_LABEL.UNPAID], ["PAID", PAY_STATUS_LABEL.PAID]]
+      : [];
 
   const update = (patch: Parameters<typeof updateDeliveryAction>[1], ok: string) =>
     start(async () => {
@@ -80,13 +87,17 @@ export function DeliveryControls({ order, slip, riderText, canUpdate }: { order:
           )}
           <div>
             <p className="text-xs font-bold tracking-wider text-muted uppercase">Payment</p>
-            <div className="mt-1 grid grid-cols-3 gap-2">
-              {(["PAID", "COLLECT", "UNPAID"] as const).map((p) => (
-                <button key={p} type="button" disabled={pending} aria-pressed={order.paymentStatus === p} onClick={() => update({ paymentStatus: p }, `Payment: ${PAY_STATUS_LABEL[p]}.`)} className="h-11 rounded-lg border border-line px-1 text-sm font-semibold aria-pressed:border-navy-900 aria-pressed:bg-navy-900 aria-pressed:text-white disabled:opacity-50">
-                  {PAY_STATUS_LABEL[p]}
-                </button>
-              ))}
-            </div>
+            {payChoices.length ? (
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                {payChoices.map(([p, text]) => (
+                  <button key={p} type="button" disabled={pending} aria-pressed={order.paymentStatus === p} onClick={() => update({ paymentStatus: p }, `Payment: ${text}.`)} className="h-11 rounded-lg border border-line px-1 text-sm font-semibold aria-pressed:border-navy-900 aria-pressed:bg-navy-900 aria-pressed:text-white disabled:opacity-50">
+                    {text}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-sm text-emerald-800">Paid in advance. The rider collects the delivery fare only.</p>
+            )}
           </div>
           <form
             onSubmit={(e) => {

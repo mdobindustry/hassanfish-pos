@@ -32,7 +32,7 @@ export default async function AdminDeliveriesPage({ searchParams }: PageProps<"/
   const [rows, total, agg, toCollect, branches] = await Promise.all([
     db.deliveryOrder.findMany({ where, orderBy: { createdAt: "desc" }, skip: (f.page - 1) * PAGE, take: PAGE, include: { branch: { select: { code: true } } } }),
     db.deliveryOrder.count({ where }),
-    db.deliveryOrder.aggregate({ where: { ...where, status: { not: "CANCELLED" } }, _sum: { grandTotal: true } }),
+    db.deliveryOrder.aggregate({ where: { ...where, status: { not: "CANCELLED" } }, _sum: { grandTotal: true, deliveryFare: true, collectAmount: true } }),
     db.deliveryOrder.aggregate({ where: { ...where, status: { not: "CANCELLED" }, paymentStatus: { not: "PAID" } }, _sum: { grandTotal: true } }),
     db.branch.findMany({ where: user.role === "SUPER_ADMIN" ? {} : { id: { in: user.branchIds } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
@@ -41,7 +41,7 @@ export default async function AdminDeliveriesPage({ searchParams }: PageProps<"/
     <div className="max-w-6xl">
       <PageHeader
         title="Delivery orders"
-        description={`${total} order(s) · ${formatRs(d(agg._sum.grandTotal))} (cancelled excluded) · not yet paid ${formatRs(d(toCollect._sum.grandTotal))}`}
+        description={`${total} order(s) · orders ${formatRs(d(agg._sum.grandTotal))} · delivery fares ${formatRs(d(agg._sum.deliveryFare))} · riders collect ${formatRs(d(agg._sum.collectAmount))} · products not yet paid ${formatRs(d(toCollect._sum.grandTotal))} (cancelled excluded)`}
       />
       <form className="mb-4 grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-4 lg:grid-cols-[repeat(7,1fr)_auto]" role="search">
         <label className="text-xs font-semibold text-muted">From<input type="date" name="from" defaultValue={f.from} className={sel} /></label>

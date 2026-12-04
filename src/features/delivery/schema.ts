@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { PAYMENT_METHODS } from "@/lib/payment-methods";
+import { FARE_RE } from "./fare";
 
 export const SERVICES = ["INDRIVE", "BYKEA", "YANGO", "OTHER"] as const;
 export const SERVICE_LABEL: Record<(typeof SERVICES)[number], string> = { INDRIVE: "inDrive", BYKEA: "Bykea", YANGO: "Yango", OTHER: "Other" };
@@ -9,7 +11,7 @@ export const STATUS_LABEL: Record<(typeof DELIVERY_STATUS)[number], string> = { 
 export const PAY_STATUS = ["PAID", "COLLECT", "UNPAID"] as const;
 export const PAY_STATUS_LABEL: Record<(typeof PAY_STATUS)[number], string> = { PAID: "Paid", COLLECT: "Cash on delivery", UNPAID: "Unpaid" };
 
-export const METHOD_LABEL: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank transfer", MOBILE_WALLET: "JazzCash / Easypaisa", CARD: "Card", OTHER: "Other" };
+export { METHOD_LABEL } from "@/lib/payment-methods";
 
 const phone = z
   .string()
@@ -45,8 +47,9 @@ export const customerSchema = z
     riderVehicle: z.string().trim().max(20, "Bike number is too long").default(""),
     pickupAddress: z.string().trim().max(300).default(""),
     pickupLocationUrl: locationUrl.default(""),
-    paymentMethod: z.enum(["CASH", "BANK_TRANSFER", "MOBILE_WALLET", "CARD", "OTHER"]),
+    paymentMethod: z.enum(PAYMENT_METHODS),
     paymentStatus: z.enum(PAY_STATUS),
+    deliveryFare: z.string().trim().regex(FARE_RE, "Enter the delivery fare in rupees (0 if there is none)").default("0"),
     note: z.string().trim().max(300).default(""),
   })
   .refine((c) => c.service !== "OTHER" || c.serviceOther.length > 0, { message: "Name the delivery service", path: ["serviceOther"] });
