@@ -9,6 +9,7 @@ Independent of the public website: own code, database, logins and deployment.
 - Installable app and offline billing: `PWA_OFFLINE.md`.
 - Android APK: `ANDROID_APP.md`.
 - Printers: `PRINTER_SETUP.md`.
+- Delivery orders (inDrive / Bykea / Yango) and rider slips: `POS_USER_GUIDE.md`.
 
 ## Local development
 ```bash
