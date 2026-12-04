@@ -43,3 +43,40 @@ describe("thermal receipt text", () => {
     expect(b.every((x) => x < 256)).toBe(true);
   });
 });
+
+describe("delivery slip text", () => {
+  const s = {
+    storeName: "Hassan Fish Store",
+    branchName: "Lahore Main",
+    orderNo: "LHR-D00012",
+    dateTime: "04-Dec-2026, 6:10 pm",
+    service: "Bykea",
+    customerName: "Ayesha Khan",
+    customerPhone: "0300 1234567",
+    receiverPhone: "0321 7654321",
+    address: "House 12, Street 4, Shaukat Town, near the green mosque, Lahore",
+    locationUrl: "https://maps.app.goo.gl/AbCdEf123",
+    items: [{ name: "Rahu Fish", qty: "1.5", unit: "kg", amount: "1,200" }],
+    total: "2,100",
+    paymentStatus: "COLLECT" as const,
+    paymentMethod: "Cash",
+  };
+  it("has customer, phones, address, link, items, amount to collect; fits the paper", async () => {
+    const { slipLines } = await import("@/features/printing/receipt-text");
+    for (const w of [32, 48] as const) {
+      const lines = slipLines(s, w);
+      for (const l of lines) expect(l.text.length).toBeLessThanOrEqual(w);
+      const t = lines.map((l) => l.text).join(" "); // wrapped lines joined back
+      for (const part of ["LHR-D00012", "Bykea", "Ayesha Khan", "0300 1234567", "Receiver: 0321 7654321", "Shaukat Town", "Rahu Fish", "COLLECT Rs 2,100"]) expect(t).toContain(part);
+      expect(lines.map((l) => l.text).join("")).toContain("https://maps.app.goo.gl/AbCdEf123"); // long links wrap mid-word
+      expect(lines.some((l) => l.qr === s.locationUrl)).toBe(true);
+    }
+  });
+  it("encodes the location as an ESC/POS QR code", async () => {
+    const { slipLines } = await import("@/features/printing/receipt-text");
+    const bytes = [...escpos(slipLines(s, 32))];
+    const store = bytes.findIndex((b, i) => b === 0x1d && bytes[i + 1] === 0x28 && bytes[i + 2] === 0x6b && bytes[i + 5] === 0x31 && bytes[i + 6] === 0x50);
+    expect(store).toBeGreaterThan(0);
+    expect(String.fromCharCode(...bytes.slice(store + 8, store + 8 + s.locationUrl.length))).toBe(s.locationUrl);
+  });
+});

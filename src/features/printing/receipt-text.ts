@@ -75,7 +75,7 @@ export function wrap(s: string, w: Width): string[] {
   return out;
 }
 
-export type Line = { text: string; bold?: boolean; big?: boolean; center?: boolean };
+export type Line = { text: string; bold?: boolean; big?: boolean; center?: boolean; qr?: string };
 
 export function receiptLines(r: ReceiptData, w: Width): Line[] {
   const rule = { text: "-".repeat(w) };
@@ -105,6 +105,75 @@ export function receiptLines(r: ReceiptData, w: Width): Line[] {
   return L;
 }
 
+/** Delivery slip handed to the rider (same paper widths as receipts). */
+export type SlipData = {
+  storeName: string;
+  branchName: string;
+  branchAddress?: string | null;
+  branchPhone?: string | null;
+  orderNo: string;
+  dateTime: string;
+  service: string;
+  rider?: string | null;
+  customerName: string;
+  customerPhone: string;
+  receiverPhone?: string | null;
+  address: string;
+  locationUrl?: string | null;
+  items: { name: string; qty: string; unit: string; amount: string }[];
+  total: string;
+  paymentStatus: "PAID" | "COLLECT" | "UNPAID";
+  paymentMethod: string;
+  note?: string | null;
+};
+
+export function slipLines(s: SlipData, w: Width): Line[] {
+  const rule = { text: "-".repeat(w) };
+  const L: Line[] = [];
+  L.push({ text: "DELIVERY SLIP", bold: true, center: true });
+  L.push({ text: ascii(s.storeName).toUpperCase(), bold: true, center: true });
+  for (const t of [s.branchName, s.branchAddress, s.branchPhone ? `Ph: ${s.branchPhone}` : null]) if (t) for (const x of wrap(t, w)) L.push({ text: x, center: true });
+  L.push(rule);
+  L.push({ text: twoCol("Order", s.orderNo, w), bold: true });
+  L.push({ text: twoCol("Date", s.dateTime, w) });
+  L.push({ text: twoCol("Service", s.service, w) });
+  if (s.rider) L.push({ text: twoCol("Rider", s.rider, w) });
+  L.push(rule);
+  L.push({ text: "DELIVER TO", bold: true });
+  for (const x of wrap(s.customerName, w)) L.push({ text: x, bold: true });
+  L.push({ text: `Phone: ${s.customerPhone}` });
+  if (s.receiverPhone) L.push({ text: `Receiver: ${s.receiverPhone}` });
+  for (const x of wrap(s.address, w)) L.push({ text: x });
+  if (s.locationUrl) {
+    L.push({ text: "Location (scan):" });
+    L.push({ text: "", qr: s.locationUrl, center: true });
+    for (const x of wrap(s.locationUrl, w)) L.push({ text: x });
+  }
+  L.push(rule);
+  for (const i of s.items) L.push({ text: twoCol(`${i.qty}${i.unit} ${i.name}`, i.amount, w) });
+  L.push(rule);
+  L.push({ text: twoCol("TOTAL Rs", s.total, w), bold: true });
+  const pay = s.paymentStatus === "PAID" ? `PAID (${s.paymentMethod})` : s.paymentStatus === "COLLECT" ? `COLLECT Rs ${s.total}` : "UNPAID";
+  L.push({ text: pay, bold: true, center: true });
+  if (s.note) for (const x of wrap(`Note: ${s.note}`, w)) L.push({ text: x });
+  L.push(rule);
+  return L;
+}
+
+/** ESC/POS QR code (GS ( k): model 2, module size 6, error correction M. */
+function qrBytes(data: string): number[] {
+  const GS = 0x1d;
+  const bytes = Array.from(new TextEncoder().encode(data.slice(0, 600)));
+  const len = bytes.length + 3;
+  return [
+    GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00, // model 2
+    GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x06, // size
+    GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31, // error correction M
+    GS, 0x28, 0x6b, len & 0xff, (len >> 8) & 0xff, 0x31, 0x50, 0x30, ...bytes, // store
+    GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30, // print
+  ];
+}
+
 /** ESC/POS bytes: init, lines (bold/centre), feed, optional partial cut. */
 export function escpos(lines: Line[], opts: { cut?: boolean } = {}): Uint8Array {
   const ESC = 0x1b;
@@ -113,6 +182,10 @@ export function escpos(lines: Line[], opts: { cut?: boolean } = {}): Uint8Array 
   for (const l of lines) {
     out.push(ESC, 0x61, l.center ? 1 : 0); // align
     out.push(ESC, 0x45, l.bold ? 1 : 0); // bold
+    if (l.qr) {
+      out.push(...qrBytes(l.qr), 0x0a);
+      continue;
+    }
     for (const ch of l.text.replace(/[^\x20-\x7E]/g, "")) out.push(ch.charCodeAt(0));
     out.push(0x0a);
   }
