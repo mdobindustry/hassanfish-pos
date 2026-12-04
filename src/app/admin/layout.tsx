@@ -25,7 +25,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       <aside className="border-b border-line bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:border-e lg:border-b-0">
         <div className="flex items-center gap-3 px-5 py-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.webp" alt="" width={332} height={240} className="h-10 w-auto" />
+          <img src="/logo-small.webp" alt="" width={155} height={112} className="h-10 w-auto" />
           <div className="min-w-0">
             <p className="truncate font-extrabold text-navy-900">HFS POS</p>
             <p className="text-xs text-muted">Administration</p>

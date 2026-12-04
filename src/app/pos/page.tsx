@@ -19,7 +19,7 @@ export default async function PosPage() {
         <div className="flex min-w-0 items-center gap-3">
           <span className="rounded-lg bg-white px-2 py-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.webp" alt="Hassan Fish Store" width={332} height={240} className="h-7 w-auto" />
+            <img src="/logo-small.webp" alt="Hassan Fish Store" width={155} height={112} className="h-7 w-auto" />
           </span>
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-bold">{user.branch.name}</p>

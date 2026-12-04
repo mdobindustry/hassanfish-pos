@@ -17,7 +17,7 @@ const source = `
 const VERSION = ${JSON.stringify(VERSION)};
 const STATIC = "hfs-static-" + VERSION;
 const USER = "hfs-user"; // signed-in data: till page + catalogue
-const SHELL = ["/offline", "/logo.webp", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const SHELL = ["/offline", "/logo.webp", "/logo-small.webp", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(STATIC).then((c) => c.addAll(SHELL)));
@@ -42,7 +42,7 @@ self.addEventListener("message", (event) => {
 });
 
 function isStatic(path) {
-  return path.startsWith("/_next/static/") || path.startsWith("/icons/") || path === "/logo.webp" || path === "/manifest.webmanifest";
+  return path.startsWith("/_next/static/") || path.startsWith("/icons/") || path === "/logo.webp" || path === "/logo-small.webp" || path === "/manifest.webmanifest";
 }
 
 async function cacheFirst(request) {

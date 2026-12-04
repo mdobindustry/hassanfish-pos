@@ -5,7 +5,10 @@ Independent of the public website: own code, database, logins and deployment.
 
 - Live address (planned): https://pos.hassanfishstore.com
 - Stack: Next.js 16 (App Router), TypeScript, PostgreSQL, Prisma 7, Tailwind 4
-- Docs: [`docs/`](docs) — start with `ARCHITECTURE.md`, then `DEPLOYMENT.md`
+- Docs: [`docs/`](docs). Start with `ARCHITECTURE.md`, then `DEPLOYMENT.md`.
+- Installable app and offline billing: `PWA_OFFLINE.md`.
+- Android APK: `ANDROID_APP.md`.
+- Printers: `PRINTER_SETUP.md`.
 
 ## Local development
 ```bash
@@ -19,5 +22,7 @@ npm run dev -- -p 3200
 ## Tests
 ```bash
 npm test                                   # unit + integration (uses .env.test database)
-E2E_DATABASE_URL=… node tests/e2e/phase1.mjs  # browser checks against a running server (test DB only)
+E2E_DATABASE_URL=… node tests/e2e/phase1.mjs  # browser checks against a running production build (test DB only)
+E2E_DATABASE_URL=… node tests/e2e/phase2.mjs  # till
+E2E_DATABASE_URL=… node tests/e2e/pwa.mjs     # install/offline/sync
 ```
