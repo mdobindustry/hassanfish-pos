@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth/guard";
 import { can, ROLE_LABEL, type Permission } from "@/lib/permissions";
-import { logoutAction } from "@/features/auth/actions";
+import { LogoutButton } from "@/components/pwa/logout-button";
 import { AdminNav, type NavItem } from "@/components/layout/admin-nav";
 
 const NAV: (NavItem & { permission: Permission })[] = [
@@ -42,9 +42,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </p>
           <div className="mt-3 flex gap-4">
             <Link href="/account/password" className="font-semibold text-navy-900 hover:underline">Password</Link>
-            <form action={logoutAction}>
-              <button className="font-semibold text-brand-red hover:underline">Sign out</button>
-            </form>
+            <LogoutButton userId={user.id} className="font-semibold text-brand-red hover:underline" />
           </div>
         </div>
       </aside>

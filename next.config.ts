@@ -12,6 +12,8 @@ if (process.env.VERCEL) securityHeaders.push({ key: "Strict-Transport-Security",
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Baked into /sw.js so every deploy produces a new service worker (→ "New version available").
+  env: { APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? `local-${Date.now()}` },
   turbopack: {
     rules: {
       "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
