@@ -8,6 +8,7 @@ const NAV: (NavItem & { permission: Permission })[] = [
   { href: "/admin", label: "Overview", icon: "overview", permission: "admin.view" },
   { href: "/pos", label: "POS Billing", icon: "pos", permission: "pos.sell", group: "Selling" },
   { href: "/admin/sales", label: "Sales", icon: "receipt", permission: "sales.view", group: "Selling" },
+  { href: "/admin/deliveries", label: "Delivery orders", icon: "branches", permission: "delivery.view", group: "Selling" },
   { href: "/admin/products", label: "Products", icon: "products", permission: "product.manage", group: "Catalogue" },
   { href: "/admin/categories", label: "Categories", icon: "categories", permission: "category.manage", group: "Catalogue" },
   { href: "/admin/prices", label: "Branch prices", icon: "content", permission: "branchPrice.edit", group: "Catalogue" },

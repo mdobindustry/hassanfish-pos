@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { requirePermission } from "@/lib/auth/guard";
 import { branchFilter } from "@/lib/permissions";
-import { db } from "@/lib/db/client";
 import { getOverview } from "@/features/reports/overview";
 import { formatQty, formatRs } from "@/lib/calculations/money";
 import { dateTime } from "@/lib/dates";
@@ -14,11 +13,7 @@ const METHOD: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank tran
 export default async function OverviewPage() {
   const user = await requirePermission("admin.view");
   const scope = branchFilter(user);
-  const [o, branchCount, userCount] = await Promise.all([
-    getOverview(scope),
-    db.branch.count({ where: { isActive: true, ...(scope && { id: { in: scope } }) } }),
-    db.user.count({ where: { isActive: true } }),
-  ]);
+  const o = await getOverview(scope);
   const stat = (label: string, value: string, note?: string) => (
     <div className="rounded-2xl border border-line bg-white p-5 shadow-[var(--shadow-card)]">
       <p className="text-sm text-muted">{label}</p>
@@ -33,7 +28,7 @@ export default async function OverviewPage() {
         {stat("Today's sales", formatRs(o.todaySales), `${o.todayCount} bill(s), after refunds`)}
         {stat("Cash collected today", formatRs(o.cashCollected), "Cash received minus change given")}
         {stat("All-time sales", formatRs(o.totalSales), `${o.totalCount} bill(s)`)}
-        {stat("Active branches / users", `${branchCount} / ${userCount}`)}
+        {stat("Delivery orders today", formatRs(o.deliveriesToday.total), `${o.deliveriesToday.count} order(s) · ${o.deliveriesOpen} open`)}
       </div>
       {o.totalCount === 0 && (
         <p className="mt-6 rounded-xl border border-dashed border-line bg-white p-6 text-center text-sm text-muted">
