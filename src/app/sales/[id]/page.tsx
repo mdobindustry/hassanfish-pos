@@ -12,12 +12,14 @@ import { returnable } from "@/features/inventory/service";
 import { SaleStockActions } from "@/features/inventory/components/sale-stock-actions";
 import { formatQty } from "@/lib/calculations/money";
 import { unitText } from "@/features/inventory/units";
+import { EditHistory } from "@/features/invoices/history";
 
 export const metadata: Metadata = { title: "Receipt" };
 
-export default async function SalePage({ params }: PageProps<"/sales/[id]">) {
+export default async function SalePage({ params, searchParams }: PageProps<"/sales/[id]">) {
   const user = await requirePermission("sales.view");
   const { id } = await params;
+  const edited = (await searchParams).edited;
   const [sale, settings] = await Promise.all([getSaleForUser(user, id), getSettings()]);
   if (!sale) notFound();
   return (
@@ -28,9 +30,22 @@ export default async function SalePage({ params }: PageProps<"/sales/[id]">) {
         <Link href="/sales" className="font-semibold text-navy-900 hover:underline">← Bills</Link>
         <Link href="/pos" className="rounded-lg bg-navy-900 px-4 py-2 font-semibold text-white">Back to till</Link>
       </div>
+      {edited && (
+        <p role="status" className="mx-auto mb-3 max-w-md rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 print:hidden">
+          Invoice {sale.receiptNo} updated (edit {String(edited)}). Totals and branch stock were adjusted. Print the updated bill below.
+        </p>
+      )}
       <ReceiptView sale={sale} settings={settings} width={settings.defaultPaper} />
       <PrintActions receipt={toReceiptData(sale, settings)} />
+      {sale.status === "COMPLETED" && can(user, "sales.edit", { branchId: sale.branchId }) && (
+        <div className="mx-auto mt-4 flex max-w-md justify-center print:hidden">
+          <Link href={`/admin/sales/${sale.id}/edit`} className="rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold text-navy-900 hover:border-navy-700" data-testid="edit-invoice">
+            Edit invoice
+          </Link>
+        </div>
+      )}
       <StockActions saleId={sale.id} receiptNo={sale.receiptNo} branchId={sale.branchId} status={sale.status} user={user} />
+      <EditHistory where={{ saleId: sale.id }} />
     </main>
   );
 }

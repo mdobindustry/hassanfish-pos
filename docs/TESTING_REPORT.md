@@ -239,3 +239,65 @@ They then check every figure:
 - the 390 px layout
 
 Printing was checked with a print recorder. **No physical printer was used.**
+
+## Final review: printing, invoice editing, data management (5 Dec 2026, branch `feature/final-review`)
+**Direct thermal printing**
+- Bills and slips go straight to the printer as ESC/POS:
+  - Bluetooth (Web Bluetooth).
+  - **USB (Web Serial)**, which is new.
+- The system print dialog is the fallback and the "System printer" option. Each device chooses its printer, paper (58/80 mm) and cut.
+- Receipt preview on the printer page. **Preview slip** on delivery orders.
+
+**Invoice and delivery-order editing** (Super Admin)
+- Quantities, adding and removing items, discount and payments.
+- For delivery orders, also customer, rider and pickup details, payment mode and fare.
+- Totals are recalculated on the server.
+- Stock moves by the difference only, as `SALE_EDIT` / `DELIVERY_EDIT` movements linked to the edit.
+- A version check prevents double or concurrent saves.
+- Every edit is kept in `InvoiceEdit`:
+  - before and after values;
+  - user, time and reason.
+- Bills reprint with "(rev N)".
+
+**Data & backup** (`/admin/data`, Super Admin)
+- Record counts.
+- JSON backup (no password hashes).
+- Deletion of selected invoices, a date range, or everything:
+  - preview of exact records;
+  - backup tick;
+  - typed confirmation;
+  - password;
+  - an extra confirmation for a full clean-up.
+- Users, branches, products, prices, settings, current stock and the audit log are never deleted. Each deletion is logged.
+
+**Migration** `20261206090000_invoice_edits` is additive: a new table, new columns with defaults, and new enum values. No existing data is changed.
+
+| Suite | Result |
+|---|---|
+| Unit + integration (Vitest), including new `invoice-edit` (6) and `data-cleanup` (6) | **85/85** |
+| `tsc --noEmit`, `eslint`, `next build` | clean |
+| `tests/e2e/phase1`, `phase2`, `pwa`, `delivery`, `inventory`, `reports` | all passed |
+| `tests/e2e/final.mjs` (new) | 7/7 |
+
+`tests/e2e/final.mjs` covers these end-to-end flows:
+- **In-store sale and COD delivery** by a cashier, who has no edit access.
+- **Invoice edit:**
+  - the admin finds the invoice by number and payment filter;
+  - quantity 5 → 3 and 1.5 kg fish added: stock 95 / 48.5, total Rs 2,550, no duplicate sale;
+  - "(rev 1)" on screen and in print;
+  - edit history with before/after;
+  - the stock history link.
+- **Delivery edit:** COD → JazzCash, the rider collects the fare (Rs 250) only, and stock is adjusted.
+- **Data clean-up:**
+  - backup download (no hashes);
+  - delete one selected invoice: a wrong password deletes nothing; afterwards only that invoice is gone;
+  - stock, users and products unchanged;
+  - audit entries written;
+  - a full clean-up needs **DELETE ALL DATA** plus an extra tick;
+  - a manager gets 403.
+- **Layout:** 380 px with no sideways scroll.
+- **USB direct printing** with a simulated serial port:
+  - the test page is sent;
+  - a bill reprint sends the receipt bytes and no dialog opens.
+
+Printing was verified with print recorders and a simulated serial port. **No physical printer was used.** Test each printer model once with *Print test*.

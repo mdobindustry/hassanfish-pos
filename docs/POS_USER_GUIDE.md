@@ -26,7 +26,7 @@ Good to know:
 - Keyboard (PC): **F2** search, **F4** discount, **F9** print bill, **F8** deliver order, **Esc** close.
 
 ## Printing the bill
-- The bill prints automatically after **Confirm & print bill**. It uses the printer set up under **Printer** in the top bar. If no Bluetooth printer is set up, the phone/PC print dialog opens so you can choose a printer or save a PDF.
+- The bill prints automatically after **Confirm & print bill**. It uses the printer set up under **Printer** in the top bar: Bluetooth, USB (direct) or the system printer. If the direct printer cannot be reached, the print window opens instead. See `PRINTER_SETUP.md`.
 - **Print again:** prints another copy.
 - **Choose printer…:** always opens the print dialog.
 - **View bill:** opens the saved bill. You can print it again from there.
@@ -159,3 +159,76 @@ Also choose the branch (all branches combined, or one branch), the product categ
   - the time the report was generated
 - **Save as PDF** opens the same print window. Choose **Save as PDF** as the printer.
 - **Receipt printer… → Print summary** prints a short financial summary on the till's 58/80 mm thermal printer.
+
+## Editing an invoice or delivery order (admin)
+
+Only the **Super Admin** can edit a saved bill.
+
+**1. Find it**
+- **Admin → Sales:** search by receipt number, or filter by date, branch, status and payment method.
+- **Admin → Delivery orders:** search by order number or phone.
+
+**2. Open the editor**
+- On the bill, press **Edit invoice**. On a delivery order, press **Edit order**.
+
+**3. What you can change**
+- quantities: type the new quantity;
+- items: **Remove** an item, or add one with **Add an item**;
+- the discount;
+- payments: method, amount and reference;
+- for delivery orders: customer, phone, address, location, service, rider, bike number, pickup, note, payment mode (COD / paid in advance) and delivery fare.
+
+**4. Save**
+- **New totals** shows the new total, the payment or short amount, and what the rider collects.
+- Write the **reason**, then press **Save changes**.
+- The bill page shows the updated bill. **Print bill** prints it with **(rev 1)**, **(rev 2)** … after the number.
+
+**What happens to stock and history**
+- Branch stock changes by the **difference only**. For example, 5 → 3 packets puts 2 packets back. Adding an item takes it out.
+- Stock history shows *Invoice edited* with a link to the edit.
+- Items already on the bill keep their original price. New items use today's branch price.
+- **Edit history** on the bill lists each edit with:
+  - the before and after values;
+  - the date and time;
+  - who made the change;
+  - the reason.
+- The edit is also in the audit log.
+- A bill is never saved twice. If two people edit at the same time, the second is asked to reload.
+- Cancelled bills, and bills with returns, cannot be edited. Use **Return items** for those.
+
+## Data & backup (admin)
+
+**Admin → Data & backup** (Super Admin only).
+
+**Stored records** shows how many invoices, payments, returns, delivery orders, edits and stock records are stored.
+
+**Backup**
+- **Download full backup** saves a JSON file with every sales, delivery and stock record, plus branches, products, prices, users and settings.
+- Passwords are never included.
+- **Last 30 days** saves only that period.
+
+**Delete records**
+1. Choose what to delete:
+   - **Selected invoices:** pick dates, press **Show records**, then tick the invoices and orders.
+   - **A date range:** everything between two dates, for one branch or all.
+   - **Everything:** a full clean-up. You can also tick *clear the stock history*.
+2. Press **Preview deletion**. A warning shows exactly:
+   - how many invoices, lines, payments, returns, edits and orders will go;
+   - their value and dates;
+   - the record numbers.
+3. Confirm:
+   - download the backup and tick the box;
+   - type **DELETE** (or **DELETE ALL DATA** for a full clean-up, plus an extra tick);
+   - enter your password.
+4. Press **Delete … permanently**.
+
+**Safety rules**
+- Never deleted:
+  - users, branches, products, categories and prices;
+  - settings;
+  - current stock levels;
+  - the audit log.
+- Deleting old bills does **not** change current stock: what was sold stays sold.
+- If new bills arrive between the preview and the delete, nothing is deleted and you are asked to preview again.
+- Each backup and each deletion is recorded in the audit log, including the record numbers.
+- Making a report never deletes anything.

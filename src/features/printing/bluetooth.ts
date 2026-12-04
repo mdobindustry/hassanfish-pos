@@ -28,7 +28,8 @@ const SERVICES: (number | string)[] = [
   "49535343-fe7d-4ae5-8fa9-9fafd205e455",
 ];
 
-export type PrinterPrefs = { width: 32 | 48; cut: boolean; name?: string; id?: string };
+/** kind: how this device prints directly. "dialog" (default) = system print dialog / any installed printer. */
+export type PrinterPrefs = { width: 32 | 48; cut: boolean; name?: string; id?: string; kind?: "bluetooth" | "usb" | "dialog"; baud?: number };
 const KEY = "hfs-pos:printer";
 
 export function loadPrefs(): PrinterPrefs {
@@ -66,7 +67,7 @@ export async function choosePrinter(): Promise<{ name: string }> {
   writer = await findWriter(d);
   device = d;
   const prefs = loadPrefs();
-  savePrefs({ ...prefs, name: d.name ?? "Bluetooth printer", id: d.id });
+  savePrefs({ ...prefs, kind: "bluetooth", name: d.name ?? "Bluetooth printer", id: d.id });
   return { name: d.name ?? "Bluetooth printer" };
 }
 
@@ -104,5 +105,5 @@ export function forgetPrinter() {
   device = null;
   writer = null;
   const p = loadPrefs();
-  savePrefs({ width: p.width, cut: p.cut });
+  savePrefs({ width: p.width, cut: p.cut, baud: p.baud });
 }

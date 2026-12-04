@@ -20,7 +20,7 @@ export function ReceiptView({ sale, settings, width = "MM58" }: { sale: SaleDeta
       {sale.branch.phone && <p className="text-center">Ph: {sale.branch.phone}</p>}
       {settings.receiptHeader && <p className="text-center">{settings.receiptHeader}</p>}
       <hr className="my-2 border-dashed border-black" />
-      <p>Receipt: {sale.receiptNo}</p>
+      <p>Receipt: {sale.receiptNo}{sale.editCount ? ` (rev ${sale.editCount})` : ""}</p>
       <p>{dateTime.format(sale.createdAt)}</p>
       <p>Cashier: {sale.cashier.name}</p>
       {sale.status === "VOIDED" && <p className="mt-1 text-center font-bold">*** VOIDED ***</p>}

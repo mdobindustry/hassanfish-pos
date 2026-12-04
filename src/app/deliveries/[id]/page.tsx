@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui";
 import { formatQty, formatRs } from "@/lib/calculations/money";
 import { dateTime } from "@/lib/dates";
 import { UNIT_LABEL } from "@/features/catalog/schema";
+import { EditHistory } from "@/features/invoices/history";
 
 export const metadata: Metadata = { title: "Delivery order" };
 
@@ -32,9 +33,10 @@ function Item({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
-export default async function DeliveryPage({ params }: PageProps<"/deliveries/[id]">) {
+export default async function DeliveryPage({ params, searchParams }: PageProps<"/deliveries/[id]">) {
   const user = await requirePermission("delivery.view");
   const { id } = await params;
+  const edited = (await searchParams).edited;
   const [o, settings] = await Promise.all([getDeliveryForUser(user, id), getSettings()]);
   if (!o) notFound();
   const rs = (v: { toString(): string }) => formatRs(v.toString(), { symbol: false });
@@ -44,7 +46,7 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
     branchName: o.branch.name,
     branchAddress: o.branch.address,
     branchPhone: o.branch.phone,
-    orderNo: o.orderNo,
+    orderNo: o.editCount ? `${o.orderNo} (rev ${o.editCount})` : o.orderNo,
     dateTime: dateTime.format(o.createdAt),
     service: serviceName(o.service, o.serviceOther),
     riderName: o.riderName,
@@ -80,7 +82,18 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
         <h1 className="font-mono text-2xl font-bold text-navy-900">{o.orderNo}</h1>
         <Badge tone={statusTone[o.status]}>{STATUS_LABEL[o.status]}</Badge>
         <Badge tone={payTone[o.paymentStatus]}>{PAY_STATUS_LABEL[o.paymentStatus]}</Badge>
+        {o.editCount > 0 && <Badge tone="gray">Edited {o.editCount}×</Badge>}
+        {o.status !== "CANCELLED" && can(user, "sales.edit", { branchId: o.branchId }) && (
+          <Link href={`/admin/deliveries/${o.id}/edit`} className="ms-auto rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold text-navy-900 hover:border-navy-700" data-testid="edit-order">
+            Edit order
+          </Link>
+        )}
       </div>
+      {edited && (
+        <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          Order {o.orderNo} updated (edit {String(edited)}). Totals, rider amount and branch stock were adjusted. Print the new slip from the panel.
+        </p>
+      )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-5">
           <section className="rounded-2xl border border-line bg-white p-5">
@@ -183,6 +196,7 @@ export default async function DeliveryPage({ params }: PageProps<"/deliveries/[i
           canUpdate={can(user, "delivery.update", { branchId: o.branchId })}
         />
       </div>
+      <EditHistory where={{ deliveryOrderId: o.id }} />
     </main>
   );
 }

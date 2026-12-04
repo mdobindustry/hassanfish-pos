@@ -9,6 +9,8 @@ export type Permission =
   | "sales.view" // scoped: cashier sees own sales, manager/auditor their branches
   | "sales.void" // scoped
   | "sales.refund" // scoped
+  | "sales.edit" // admin only: correct invoices and delivery orders
+  | "data.manage" // admin only: backups and deleting old records
   | "discount.apply" // cashier-level discount up to the configured limit
   | "discount.override" // any discount
   | "receipt.reprint" // scoped
@@ -37,6 +39,8 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "sales.view",
     "sales.void",
     "sales.refund",
+    "sales.edit",
+    "data.manage",
     "discount.apply",
     "discount.override",
     "receipt.reprint",

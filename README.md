@@ -3,7 +3,7 @@
 Standalone multi-branch point-of-sale and thermal-receipt software for Hassan Fish Store.
 Independent of the public website: own code, database, logins and deployment.
 
-- Live address (planned): https://pos.hassanfishstore.com
+- Live address: https://pos.hassanfishstore.com
 - Stack: Next.js 16 (App Router), TypeScript, PostgreSQL, Prisma 7, Tailwind 4
 - Docs: [`docs/`](docs). Start with `ARCHITECTURE.md`, then `DEPLOYMENT.md`.
 - Installable app and offline billing: `PWA_OFFLINE.md`.
@@ -12,6 +12,7 @@ Independent of the public website: own code, database, logins and deployment.
 - Delivery orders (inDrive / Bykea / Yango) and rider slips: `POS_USER_GUIDE.md`.
 - Branch stock (assign, automatic deduction, cancel/return, reports): `POS_USER_GUIDE.md` → *Branch stock*.
 - Delivery fare (COD vs paid in advance) and Reports & analytics (print / PDF): `POS_USER_GUIDE.md`.
+- Admin invoice / delivery-order editing (stock sync, edit history) and Data & backup (safe deletion): `POS_USER_GUIDE.md`.
 
 ## Local development
 ```bash
@@ -31,4 +32,5 @@ E2E_DATABASE_URL=… node tests/e2e/pwa.mjs     # install/offline/sync
 E2E_DATABASE_URL=… node tests/e2e/delivery.mjs  # delivery orders
 E2E_DATABASE_URL=… node tests/e2e/inventory.mjs # branch stock
 E2E_DATABASE_URL=… node tests/e2e/reports.mjs   # reports & analytics
+E2E_DATABASE_URL=… node tests/e2e/final.mjs     # invoice editing + data management
 ```

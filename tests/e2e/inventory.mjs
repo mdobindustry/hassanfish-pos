@@ -60,7 +60,6 @@ const login = async (p, u) => {
   await p.waitForURL((url) => !url.pathname.startsWith("/login"));
 };
 const ready = (p) => p.waitForSelector("[data-till-ready]", { timeout: 20000 });
-const printed = (p) => p.evaluate(() => window.__printed);
 
 
 const n = async (b, p) => (await sql(`SELECT quantity::text q FROM "BranchStock" WHERE "branchId"=$1 AND "productId"=$2`, [b, p]))[0]?.q;

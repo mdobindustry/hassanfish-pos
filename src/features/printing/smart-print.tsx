@@ -2,26 +2,39 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { bluetoothSupported, loadPrefs, printBytes } from "./bluetooth";
+import { bluetoothSupported, loadPrefs, printBytes, type PrinterPrefs } from "./bluetooth";
+import { printSerial, serialSupported } from "./serial";
 
 type Doc = { node: ReactNode; mm: 58 | 80 };
 
+/** The printer this device sends ESC/POS bytes to directly, if one is set up and the browser can reach it. */
+export function directPrinter(prefs: PrinterPrefs = loadPrefs()): "bluetooth" | "usb" | null {
+  if (!prefs.name) return null;
+  if (prefs.kind === "usb") return serialSupported() ? "usb" : null;
+  if ((prefs.kind ?? "bluetooth") === "bluetooth") return bluetoothSupported() ? "bluetooth" : null;
+  return null;
+}
+
 /**
- * Prints a bill or slip from inside the app (no page change, also offline):
- *  - a Bluetooth printer set up on this device → straight to it (ESC/POS);
- *  - otherwise, or on "Choose printer…" → the system print dialog, where the user picks any installed printer.
+ * Prints a bill or slip from inside the app (no page change, also offline, never a PDF):
+ *  - a Bluetooth or USB/serial thermal printer set up on this device → straight to it (ESC/POS bytes);
+ *  - otherwise, or on "Choose printer…" → the system print dialog with a 58/80 mm receipt page,
+ *    where any installed printer can be chosen (Chrome started with --kiosk-printing skips the dialog).
  */
 export function useSmartPrint() {
   const [doc, setDoc] = useState<Doc | null>(null);
-  const print = useCallback(async (opts: { node: (mm: 58 | 80) => ReactNode; bytes: (width: 32 | 48, cut: boolean) => Uint8Array; dialog?: boolean }): Promise<{ via: "bluetooth" | "dialog"; error?: string }> => {
+  const print = useCallback(async (opts: { node: (mm: 58 | 80) => ReactNode; bytes: (width: 32 | 48, cut: boolean) => Uint8Array; dialog?: boolean }): Promise<{ via: "bluetooth" | "usb" | "dialog"; error?: string }> => {
     const prefs = loadPrefs();
     let error: string | undefined;
-    if (!opts.dialog && bluetoothSupported() && prefs.name) {
+    const direct = opts.dialog ? null : directPrinter(prefs);
+    if (direct) {
       try {
-        await printBytes(opts.bytes(prefs.width, prefs.cut));
-        return { via: "bluetooth" };
+        const bytes = opts.bytes(prefs.width, prefs.cut);
+        if (direct === "usb") await printSerial(bytes, prefs.baud ?? 9600);
+        else await printBytes(bytes);
+        return { via: direct };
       } catch (e) {
-        error = `Bluetooth printer not reachable (${e instanceof Error ? e.message : "error"}). Opening the print dialog instead.`;
+        error = `${direct === "usb" ? "USB" : "Bluetooth"} printer not reachable (${e instanceof Error ? e.message : "error"}). Opening the print dialog instead.`;
       }
     }
     const mm = prefs.width === 48 ? 80 : 58;
@@ -107,7 +120,7 @@ export function PrintButtons({
   useEffect(() => {
     // Printer prefs live on the device.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setBtName(bluetoothSupported() ? (loadPrefs().name ?? null) : null);
+    setBtName(directPrinter() ? (loadPrefs().name ?? null) : null);
   }, []);
   const autoDone = useRef(false);
   const run = async (dialog: boolean) => {
@@ -115,7 +128,7 @@ export function PrintButtons({
     setMsg(null);
     const r = await print({ node, bytes, dialog });
     setBusy(false);
-    setMsg(r.error ? { text: r.error, error: true } : r.via === "bluetooth" ? { text: `Sent to ${loadPrefs().name ?? "the printer"}.` } : null);
+    setMsg(r.error ? { text: r.error, error: true } : r.via !== "dialog" ? { text: `Sent to ${loadPrefs().name ?? "the printer"}.` } : null);
     onPrinted?.();
   };
   const runRef = useRef(run);

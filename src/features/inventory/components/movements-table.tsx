@@ -10,6 +10,8 @@ function Ref({ m, saleHref }: { m: Row; saleHref: (id: string) => string }) {
   if (m.transfer) return <Link href={`/transfers/${m.transfer.id}`} className="font-mono font-semibold text-navy-900 underline">{m.transfer.transferNo}</Link>;
   if (m.sale) return <Link href={saleHref(m.sale.id)} className="font-mono text-navy-900 underline">{m.sale.receiptNo}</Link>;
   if (m.returnOf) return <Link href={saleHref(m.returnOf.id)} className="font-mono text-navy-900 underline">{m.returnOf.receiptNo}</Link>;
+  if (m.edit?.sale) return <Link href={saleHref(m.edit.sale.id)} className="font-mono text-navy-900 underline">{m.edit.sale.receiptNo} · edit {m.edit.editNo}</Link>;
+  if (m.edit?.deliveryOrder) return <Link href={`/deliveries/${m.edit.deliveryOrder.id}`} className="font-mono text-navy-900 underline">{m.edit.deliveryOrder.orderNo} · edit {m.edit.editNo}</Link>;
   if (m.deliveryOrder) return <Link href={`/deliveries/${m.deliveryOrder.id}`} className="font-mono text-navy-900 underline">{m.deliveryOrder.orderNo}</Link>;
   return <span className="text-muted">—</span>;
 }

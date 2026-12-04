@@ -37,6 +37,8 @@ export const MOVEMENT_LABEL: Record<string, string> = {
   DELIVERY_CANCEL: "Delivery cancelled",
   RETURN: "Customer return",
   ADJUSTMENT: "Correction",
+  SALE_EDIT: "Invoice edited",
+  DELIVERY_EDIT: "Delivery order edited",
 };
 export const MOVEMENT_TONE: Record<string, "green" | "gray" | "amber" | "red" | "blue"> = {
   TRANSFER_IN: "green",
@@ -46,6 +48,8 @@ export const MOVEMENT_TONE: Record<string, "green" | "gray" | "amber" | "red" | 
   DELIVERY_CANCEL: "amber",
   RETURN: "amber",
   ADJUSTMENT: "gray",
+  SALE_EDIT: "gray",
+  DELIVERY_EDIT: "gray",
 };
 
 export type MovementFilter = { branchIds: string[] | null; branchId?: string; type?: string; q?: string; categoryId?: string; from?: Date; to?: Date; page: number };
@@ -76,6 +80,7 @@ export async function listMovements(f: MovementFilter, pageSize = 50) {
         returnOf: { select: { id: true, receiptNo: true } },
         deliveryOrder: { select: { id: true, orderNo: true } },
         transfer: { select: { id: true, transferNo: true } },
+        edit: { select: { editNo: true, sale: { select: { id: true, receiptNo: true } }, deliveryOrder: { select: { id: true, orderNo: true } } } },
       },
     }),
     db.stockMovement.count({ where }),

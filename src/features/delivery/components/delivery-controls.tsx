@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { loadPrefs } from "@/features/printing/bluetooth";
 import { slipPrintedAction, updateDeliveryAction } from "@/features/delivery/actions";
 import { PAY_STATUS_LABEL, SERVICE_LABEL, SERVICES } from "@/features/delivery/schema";
 import { escpos, slipLines, type SlipData } from "@/features/printing/receipt-text";
@@ -27,6 +28,12 @@ export function DeliveryControls({ order, slip, riderText, canUpdate }: { order:
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [rider, setRider] = useState({ riderName: order.riderName, riderPhone: order.riderPhone, riderVehicle: order.riderVehicle, service: order.service, serviceOther: order.serviceOther });
   const [copied, setCopied] = useState(false);
+  const [mm, setMm] = useState<58 | 80>(58);
+  useEffect(() => {
+    // paper width is a per-device setting
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMm(loadPrefs().width === 48 ? 80 : 58);
+  }, []);
   const finished = order.status === "DELIVERED" || order.status === "CANCELLED";
   // COD: rider to collect → cash received. Older "unpaid" orders can be marked paid. Advance-paid orders cannot change.
   const payChoices: ["PAID" | "COLLECT" | "UNPAID", string][] = order.cashOnDelivery
@@ -60,6 +67,14 @@ export function DeliveryControls({ order, slip, riderText, canUpdate }: { order:
         >
           {copied ? "Copied — paste it in the rider app / WhatsApp" : "Copy details for rider"}
         </button>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-semibold text-navy-900">Preview slip ({mm} mm)</summary>
+          <div className="mt-2 overflow-x-auto rounded-lg bg-offwhite p-3">
+            <div className="mx-auto w-fit bg-white shadow" data-testid="slip-preview">
+              <SlipPaper data={slip} mm={mm} />
+            </div>
+          </div>
+        </details>
       </section>
 
       {canUpdate && (
