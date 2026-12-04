@@ -7,7 +7,7 @@ Independent of the public website: own code, database, logins and deployment.
 - Stack: Next.js 16 (App Router), TypeScript, PostgreSQL, Prisma 7, Tailwind 4
 - Docs: [`docs/`](docs). Start with `ARCHITECTURE.md`, then `DEPLOYMENT.md`.
 - Installable app and offline billing: `PWA_OFFLINE.md`.
-- Android APK: `ANDROID_APP.md`.
+- Download App page: https://pos.hassanfishstore.com/download (Android APK: `ANDROID_APP.md`, Windows installer: `WINDOWS_APP.md`).
 - Printers: `PRINTER_SETUP.md`.
 - Delivery orders (inDrive / Bykea / Yango) and rider slips: `POS_USER_GUIDE.md`.
 - Branch stock (assign, automatic deduction, cancel/return, reports): `POS_USER_GUIDE.md` → *Branch stock*.
@@ -33,4 +33,5 @@ E2E_DATABASE_URL=… node tests/e2e/delivery.mjs  # delivery orders
 E2E_DATABASE_URL=… node tests/e2e/inventory.mjs # branch stock
 E2E_DATABASE_URL=… node tests/e2e/reports.mjs   # reports & analytics
 E2E_DATABASE_URL=… node tests/e2e/final.mjs     # invoice editing + data management
+E2E_DATABASE_URL=… node tests/e2e/apps.mjs      # Download App page + app files
 ```

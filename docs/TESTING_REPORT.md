@@ -301,3 +301,24 @@ Printing was checked with a print recorder. **No physical printer was used.**
   - a bill reprint sends the receipt bytes and no dialog opens.
 
 Printing was verified with print recorders and a simulated serial port. **No physical printer was used.** Test each printer model once with *Print test*.
+
+## Downloadable apps (5 Dec 2026, branch `feature/apps`)
+- **Android APK** `HFS-POS-1.1.0.apk` (535 KB):
+  - A TWA built from `android/twa` with Gradle 8.14, AGP 8.7.3, compile/target SDK 35 and min SDK 21.
+  - `apksigner verify`: v1 and v2 signatures valid, certificate SHA-256 `17:55:05:B9…94:28`.
+  - `aapt2 dump`: package `com.hassanfishstore.pos`, version 1.1.0 (2), launcher `LauncherActivity`, start URL `https://pos.hassanfishstore.com/pos`.
+  - `assetlinks.json` serves the same fingerprint.
+- **Windows installer** `HFS-POS-Setup-1.1.0.exe` (280 KB):
+  - Built with NSIS 3.09. Valid PE32 Nullsoft installer.
+  - The archive contents were checked: icon, uninstaller and plugins.
+- **Download page** (`/download`, public). `tests/e2e/apps.mjs` passed 2/2:
+  - It shows both apps with version, build, date, size, requirements, steps, SHA-256 and update notes. It is linked from the login page, the admin menu and the till header.
+  - Both files download with the exact size and checksum, and the file type is correct (APK = zip, EXE = MZ).
+  - The stable links `/download/android` and `/download/windows` redirect to the files.
+  - **Same data:** a sale made at phone size (Pixel 7, as in the app) appears at once in the admin's web session.
+  - Stock was deducted once.
+  - No sideways scroll at 380 px.
+
+**Not done here:**
+- The container has no Android emulator (no KVM) and Wine crashes in it. So the APK and EXE were **not installed on a real device in this environment**.
+- Please install each once on a branch phone and a Windows PC before giving them to staff.
