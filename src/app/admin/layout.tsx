@@ -12,6 +12,7 @@ const NAV: (NavItem & { permission: Permission })[] = [
   { href: "/admin/products", label: "Products", icon: "products", permission: "product.manage", group: "Catalogue" },
   { href: "/admin/categories", label: "Categories", icon: "categories", permission: "category.manage", group: "Catalogue" },
   { href: "/admin/prices", label: "Branch prices", icon: "content", permission: "branchPrice.edit", group: "Catalogue" },
+  { href: "/admin/reports", label: "Reports & analytics", icon: "overview", permission: "reports.view", group: "Reports" },
   { href: "/admin/stock", label: "Branch stock", icon: "products", permission: "stock.view", group: "Stock" },
   { href: "/admin/stock/assign", label: "Assign stock", icon: "content", permission: "stock.transfer", group: "Stock" },
   { href: "/admin/stock/history", label: "Stock history", icon: "audit", permission: "stock.view", group: "Stock" },
@@ -26,7 +27,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const items = NAV.filter((n) => can(user, n.permission)).map(({ href, label, icon, group }) => ({ href, label, icon, group }));
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">
-      <aside className="border-b border-line bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:border-e lg:border-b-0">
+      <aside className="border-b border-line bg-white print:hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:border-e lg:border-b-0">
         <div className="flex items-center gap-3 px-5 py-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-small.webp" alt="" width={155} height={112} className="h-10 w-auto" />
@@ -50,7 +51,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8">{children}</main>
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 print:p-0">{children}</main>
     </div>
   );
 }
