@@ -6,8 +6,15 @@ import type { Role } from "@/lib/permissions";
 import { generateToken, hashToken } from "./tokens";
 
 export const SESSION_COOKIE = "hfs_pos_session";
-const SESSION_TTL_MS = 1000 * 60 * 60 * 14; // one long shift
-const RENEW_THRESHOLD_MS = 1000 * 60 * 60 * 2;
+/**
+ * Sliding session: valid while the device is used; expires after 24 h without any request.
+ * The database row is the authority. The cookie itself lives longer (it cannot be refreshed while a
+ * page renders), so an active till is never signed out mid-shift; sign-out and deactivation still end
+ * the session immediately on the server.
+ */
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24;
+const RENEW_THRESHOLD_MS = 1000 * 60 * 60 * 20; // extend when less than 20 h remain (at most every ~4 h)
+const COOKIE_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 30;
 
 export async function createSession(userId: string, branchId: string | null) {
   const token = generateToken();
@@ -28,7 +35,7 @@ export async function createSession(userId: string, branchId: string | null) {
     secure: env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    expires: expiresAt,
+    expires: new Date(Date.now() + COOKIE_MAX_AGE_MS),
   });
 }
 
