@@ -9,6 +9,8 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`)) || pathname.startsWith("/api/agent/");
   if (!isPublic && !request.cookies.has(SESSION_COOKIE)) {
+    // API callers (the till's sync) need a status code, not the login page.
+    if (pathname.startsWith("/api/")) return Response.json({ ok: false, error: "Signed out", retryable: true }, { status: 401 });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

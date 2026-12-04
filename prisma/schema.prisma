@@ -280,6 +280,9 @@ model Sale {
   changeDue      Decimal    @default(0) @db.Decimal(12, 2)
   refundedTotal  Decimal    @default(0) @db.Decimal(12, 2)
   note           String?
+  /// For sales made without internet: createdAt is the time of sale on the device, syncedAt when the server received it.
+  offline        Boolean    @default(false)
+  syncedAt       DateTime?
   createdAt      DateTime   @default(now())
   voidedAt       DateTime?
   voidedById     String?
