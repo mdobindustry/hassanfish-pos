@@ -18,6 +18,8 @@ export type TillItem = {
   allowDecimal: boolean;
   favorite: boolean;
   barcodes: string[];
+  /** Stock left at this branch (product's unit); null = never stocked here. */
+  stock?: string | null;
 };
 
 export type TillCategory = { id: string; name: string };
@@ -34,7 +36,7 @@ export function effectivePrice(opts: { branch?: PriceSource; variant?: PriceSour
 }
 
 export async function getTillCatalog(branchId: string): Promise<{ items: TillItem[]; categories: TillCategory[] }> {
-  const [products, overrides, categories] = await Promise.all([
+  const [products, overrides, categories, stockRows] = await Promise.all([
     db.product.findMany({
       where: { isActive: true, archivedAt: null, OR: [{ categoryId: null }, { category: { isActive: true } }] },
       include: { variants: { where: { isActive: true }, orderBy: { sortOrder: "asc" } }, barcodes: true },
@@ -42,7 +44,9 @@ export async function getTillCatalog(branchId: string): Promise<{ items: TillIte
     }),
     db.branchPrice.findMany({ where: { branchId } }),
     db.category.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.branchStock.findMany({ where: { branchId }, select: { productId: true, variantKey: true, quantity: true } }),
   ]);
+  const stock = new Map(stockRows.map((r) => [`${r.productId}|${r.variantKey}`, r.quantity.toString()]));
   const ov = new Map(overrides.map((o) => [`${o.productId}|${o.variantKey}`, o]));
   const items: TillItem[] = [];
   for (const p of products) {
@@ -51,7 +55,7 @@ export async function getTillCatalog(branchId: string): Promise<{ items: TillIte
     if (p.variants.length === 0) {
       const o = ov.get(`${p.id}|`);
       if (o && !o.isAvailable) continue;
-      items.push({ ...base, key: p.id, variantId: null, name: p.name, nameUr: p.nameUr, price: effectivePrice({ branch: o, product: p }), barcodes: p.barcodes.filter((b) => !b.variantId).map((b) => b.code) });
+      items.push({ ...base, key: p.id, variantId: null, name: p.name, nameUr: p.nameUr, price: effectivePrice({ branch: o, product: p }), stock: stock.get(`${p.id}|`) ?? null, barcodes: p.barcodes.filter((b) => !b.variantId).map((b) => b.code) });
     } else {
       for (const v of p.variants) {
         const o = ov.get(`${p.id}|${v.id}`);
@@ -63,6 +67,7 @@ export async function getTillCatalog(branchId: string): Promise<{ items: TillIte
           name: `${p.name} — ${v.name}`,
           nameUr: p.nameUr && v.nameUr ? `${p.nameUr} — ${v.nameUr}` : p.nameUr,
           price: effectivePrice({ branch: o, variant: v, product: p }),
+          stock: stock.get(`${p.id}|${v.id}`) ?? null,
           // A product-level barcode on a product with variants would be ambiguous, so only variant barcodes apply.
           barcodes: [...p.barcodes.filter((b) => b.variantId === v.id).map((b) => b.code)],
         });

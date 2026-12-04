@@ -7,7 +7,7 @@ import { InstallApp } from "@/components/pwa/install-app";
 const tab = "rounded-lg px-2.5 py-1.5 hover:bg-white/10 aria-[current=page]:bg-white/15 aria-[current=page]:font-semibold";
 
 /** Header of the till screens (billing, delivery orders, bills). */
-export function TillHeader({ user, current }: { user: SessionUser & { branch: NonNullable<SessionUser["branch"]> }; current: "pos" | "deliveries" | "sales" | "printer" }) {
+export function TillHeader({ user, current }: { user: SessionUser & { branch: NonNullable<SessionUser["branch"]> }; current: "pos" | "deliveries" | "sales" | "printer" | "stock" }) {
   return (
     <header className="flex shrink-0 items-center justify-between gap-3 bg-navy-950 px-3 py-2 text-white">
       <div className="flex min-w-0 items-center gap-3">
@@ -30,6 +30,11 @@ export function TillHeader({ user, current }: { user: SessionUser & { branch: No
         {can(user, "delivery.view", { branchId: user.branch.id }) && (
           <Link href="/deliveries" aria-current={current === "deliveries" ? "page" : undefined} className={tab}>
             Delivery
+          </Link>
+        )}
+        {can(user, "stock.view", { branchId: user.branch.id }) && (
+          <Link href="/stock" aria-current={current === "stock" ? "page" : undefined} className={tab}>
+            Stock
           </Link>
         )}
         <Link href="/sales" aria-current={current === "sales" ? "page" : undefined} className={`${tab} hidden sm:block`}>
