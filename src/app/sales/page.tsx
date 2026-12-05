@@ -6,6 +6,8 @@ import { saleScope } from "@/features/sales/queries";
 import { SalesTable } from "@/features/sales/components/sales-table";
 import { startOfPktDay } from "@/lib/dates";
 import { param } from "@/lib/search-params";
+import { can } from "@/lib/permissions";
+import { TillHeader } from "@/components/layout/till-header";
 
 export const metadata: Metadata = { title: "Bills" };
 
@@ -19,14 +21,17 @@ export default async function TillSalesPage({ searchParams }: PageProps<"/sales"
     take: 200,
     include: { branch: { select: { code: true } }, cashier: { select: { name: true } }, _count: { select: { items: true } } },
   });
+  const till = user.branch && can(user, "pos.sell", { branchId: user.branch.id }) ? { ...user, branch: user.branch } : null;
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6">
+    <div className={till ? "tabbar-pad min-h-dvh lg:pb-0" : "min-h-dvh"}>
+    {till && <TillHeader user={till} current="sales" />}
+    <main className="mx-auto max-w-5xl px-4 py-5 sm:py-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-navy-900">{q ? `Bills matching ${q}` : "Today's bills"}</h1>
+          <h1 className="text-xl font-bold text-navy-900 sm:text-2xl">{q ? `Bills matching ${q}` : "Today's bills"}</h1>
           <p className="text-sm text-muted">{user.role === "CASHIER" ? "Your bills only." : "Bills of your branches."}</p>
         </div>
-        <Link href="/pos" className="rounded-lg bg-navy-900 px-4 py-2 text-sm font-semibold text-white">Back to till</Link>
+        <Link href="/pos" className={`rounded-lg bg-navy-900 px-4 py-2 text-sm font-semibold text-white ${till ? "hidden lg:inline-block" : ""}`}>Back to till</Link>
       </div>
       <form className="mb-4 flex gap-2" role="search">
         <input name="q" defaultValue={q} placeholder="Receipt number, e.g. LHR-000123" aria-label="Receipt number" className="h-11 flex-1 rounded-lg border border-line bg-white px-3 font-mono" />
@@ -34,5 +39,6 @@ export default async function TillSalesPage({ searchParams }: PageProps<"/sales"
       </form>
       <SalesTable rows={rows} showBranch={user.branchIds.length > 1} />
     </main>
+    </div>
   );
 }

@@ -58,7 +58,7 @@ await step("Download App page opens without signing in; shows both apps with ver
   await p.waitForSelector("h1:has-text('Download the HFS POS app')");
   ok(p.url().endsWith("/download"), p.url());
   const t = await p.locator("main").innerText();
-  for (const s of ["Android app (APK)", "Windows desktop app", "Version", "1.1.0", "build 2", "535 KB", "280 KB", "Updates", "Version 1.1.0", "same logins", "Add to Home Screen", "SHA-256"]) ok(t.includes(s), `page has ${s}`);
+  for (const s of ["Android app (APK)", "Windows desktop app", "Version", "1.2.0", "build 3", "535 KB", "280 KB", "Updates", "Version 1.2.0", "Version 1.1.0", "same logins", "Add to Home Screen", "SHA-256"]) ok(t.includes(s), `page has ${s}`);
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/download.png`, fullPage: true });
   for (const [plat, bld] of [["android", builds[0]], ["windows", builds[1]]]) {
     const dl = p.waitForEvent("download");

@@ -33,7 +33,7 @@ export default async function DeliveriesPage({ searchParams }: PageProps<"/deliv
     db.branch.findUniqueOrThrow({ where: { id: user.branch.id }, select: { pickupLocationUrl: true } }),
   ]);
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="tabbar-pad flex min-h-dvh flex-col lg:pb-0">
       <TillHeader user={user} current="deliveries" />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

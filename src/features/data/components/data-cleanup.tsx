@@ -152,11 +152,11 @@ export function DataCleanup({ branches, today, monthAgo }: { branches: { id: str
         <div className="mt-3">
           <button type="button" onClick={load} disabled={pending} className={btn("secondary")}>Show records</button>
           {rows && (
-            <div className="mt-3 overflow-x-auto rounded-xl border border-line">
-              <table className="w-full min-w-[560px] text-sm" data-testid="cleanup-records">
+            <div className="rtable-wrap mt-3 overflow-x-auto rounded-xl border border-line">
+              <table className="rtable w-full min-w-[560px] text-sm" data-testid="cleanup-records">
                 <thead className="bg-offwhite text-left text-xs text-muted uppercase">
                   <tr>
-                    <th className="px-3 py-2"><input type="checkbox" aria-label="Select all" checked={allPicked} onChange={() => { setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id))); reset(); }} /></th>
+                    <th className="px-3 py-2" aria-label="Select"><input type="checkbox" aria-label="Select all" checked={allPicked} onChange={() => { setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id))); reset(); }} /></th>
                     <th className="px-3 py-2">No.</th>
                     <th className="px-3 py-2">Type</th>
                     <th className="px-3 py-2">Date</th>

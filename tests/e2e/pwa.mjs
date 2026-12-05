@@ -137,7 +137,8 @@ await step("sync endpoint is idempotent over HTTP and refuses calls without a se
 await step("sign-out removes the cached till and catalogue", async () => {
   await till.goto(`${BASE}/pos`);
   await ready();
-  await till.click("header button:has-text('Sign out')");
+  await till.click("header button[aria-label='Open menu']");
+  await till.click("[role=dialog][aria-label=Menu] button:has-text('Sign out')");
   await till.waitForURL(/\/login/);
   await till.waitForTimeout(800);
   ok(!(await till.evaluate(() => caches.has("hfs-user"))), "hfs-user cache still there");

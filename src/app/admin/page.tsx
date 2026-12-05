@@ -6,6 +6,7 @@ import { formatQty, formatRs } from "@/lib/calculations/money";
 import { dateTime } from "@/lib/dates";
 import { Card, PageHeader } from "@/components/ui";
 import Link from "next/link";
+import { NavIcon } from "@/components/layout/admin-nav";
 import { db } from "@/lib/db/client";
 import { can } from "@/lib/permissions";
 import { stockReport } from "@/features/inventory/report";
@@ -27,23 +28,44 @@ export default async function OverviewPage() {
   const code = new Map(branchCodes.map((b) => [b.id, b.code]));
   const need = stock.filter((r) => r.status !== "OK").sort((a, b) => a.current.comparedTo(b.current));
   const stat = (label: string, value: string, note?: string) => (
-    <div className="rounded-2xl border border-line bg-white p-5 shadow-[var(--shadow-card)]">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-extrabold text-navy-900 tabular-nums">{value}</p>
-      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
+    <div className="min-w-0 rounded-2xl border border-line bg-white p-3.5 shadow-[var(--shadow-card)] sm:p-5">
+      <p className="text-xs text-muted sm:text-sm">{label}</p>
+      <p className="mt-1 text-lg font-extrabold break-words text-navy-900 tabular-nums sm:text-2xl">{value}</p>
+      {note && <p className="mt-1 text-[11px] leading-snug text-muted sm:text-xs">{note}</p>}
     </div>
   );
+  const actions = [
+    { href: "/pos", label: "New sale", icon: "pos", ok: can(user, "pos.sell"), primary: true },
+    { href: "/admin/deliveries", label: "Deliveries", icon: "truck", ok: can(user, "delivery.view") },
+    { href: "/admin/sales", label: "Bills", icon: "receipt", ok: can(user, "sales.view") },
+    { href: "/admin/reports", label: "Reports", icon: "chart", ok: can(user, "reports.view") },
+    { href: "/admin/stock", label: "Stock", icon: "boxes", ok: can(user, "stock.view") },
+  ].filter((a) => a.ok).slice(0, 4);
   return (
     <div className="max-w-6xl">
       <PageHeader title="Overview" description={scope ? "Your branches only." : "All branches."} />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {actions.length > 0 && (
+        <nav aria-label="Quick actions" className="mb-4 grid grid-cols-4 gap-2 sm:mb-6 sm:gap-3">
+          {actions.map((a) => (
+            <Link
+              key={a.href}
+              href={a.href}
+              className={`flex min-h-18 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center text-xs font-bold shadow-[var(--shadow-card)] sm:flex-row sm:gap-2 sm:text-sm ${a.primary ? "bg-brand-red text-white" : "border border-line bg-white text-navy-900"}`}
+            >
+              <NavIcon name={a.icon} size={22} />
+              {a.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {stat("Today's sales", formatRs(o.todaySales), `${o.todayCount} bill(s), after refunds`)}
         {stat("Cash collected today", formatRs(o.cashCollected), "Cash received minus change given")}
         {stat("All-time sales", formatRs(o.totalSales), `${o.totalCount} bill(s)`)}
         {stat("Delivery orders today", formatRs(o.deliveriesToday.total), `${o.deliveriesToday.count} order(s) · ${o.deliveriesOpen} open`)}
       </div>
       {showStock && stock.length > 0 && (
-        <section aria-labelledby="low-h" className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-[var(--shadow-card)]">
+        <section aria-labelledby="low-h" className="mt-6 rounded-2xl border border-line bg-white p-4 sm:p-5 shadow-[var(--shadow-card)]">
           <div className="flex items-baseline justify-between gap-2">
             <h2 id="low-h" className="font-bold text-navy-900">Stock running low {need.length > 0 && <span className="ms-1 rounded-full bg-amber-100 px-2 text-sm text-amber-900">{need.length}</span>}</h2>
             <Link href="/admin/stock" className="text-sm font-semibold text-navy-900 underline">Branch stock →</Link>

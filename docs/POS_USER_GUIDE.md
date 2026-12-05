@@ -22,8 +22,15 @@
 Good to know:
 - An unfinished bill survives a page refresh on the same device.
 - Without internet you can keep adding items, but you cannot confirm until the connection is back.
-- **Bills** (top bar) lists your bills of today. Search by receipt number to find older ones.
+- **Bills** (top bar on a PC, bottom tab on a phone) lists your bills of today. Search by receipt number to find older ones.
 - Keyboard (PC): **F2** search, **F4** discount, **F9** print bill, **F8** deliver order, **Esc** close.
+
+## Using a phone or tablet
+- **Bottom tabs:** Billing, Delivery, Bills, Stock. **More** (or ☰ at the top) opens the full menu: stock history, printer setup, download app, switch branch, admin panel, change password and **Sign out**.
+- On the billing screen, tap items, then tap the red **"N item(s) · View bill"** bar. The bill opens full screen with **Print bill** and **Deliver order**. **← Add more** goes back to the items.
+- Admin on a phone: the bottom tabs are **Home, Sales, Delivery, Reports**. **More** / ☰ shows every admin section, grouped. The red **+ New sale** button at the top opens the till.
+- Long lists (sales, products, users, stock) show as cards. Tap **Filters** to search or filter.
+- With the phone sideways, the bottom tabs hide to make room. Use ☰ at the top instead.
 
 ## Printing the bill
 - The bill prints automatically after **Confirm & print bill**. It uses the printer set up under **Printer** in the top bar: Bluetooth, USB (direct) or the system printer. If the direct printer cannot be reached, the print window opens instead. See `PRINTER_SETUP.md`.

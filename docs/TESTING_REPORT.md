@@ -322,3 +322,41 @@ Printing was verified with print recorders and a simulated serial port. **No phy
 **Not done here:**
 - The container has no Android emulator (no KVM) and Wine crashes in it. So the APK and EXE were **not installed on a real device in this environment**.
 - Please install each once on a branch phone and a Windows PC before giving them to staff.
+
+## Mobile redesign (5 Dec 2026, branch `feature/mobile-redesign`, apps 1.2.0)
+
+**What changed**
+- **Phone and tablet navigation (below 1024 px):**
+  - Admin: top bar with ☰, page title and **+ New sale**; a bottom tab bar (Home, Sales, Delivery, Reports, More); and a slide-in menu with all 17 sections grouped, the signed-in user, Change password and Sign out.
+  - Till: compact header with ☰; bottom tabs (Billing, Delivery, Bills, Stock, More); the menu adds stock history, printer, download app, switch branch and admin.
+  - The desktop sidebar and till header are unchanged, plus a **New sale** button.
+- **Till:**
+  - Fixed a 600 px-wide layout on phones.
+  - The bill bar now sits in the page flow above the tabs.
+  - Bigger **Print bill** and **Deliver order** buttons; 40 px remove buttons.
+  - On short (landscape) screens the tab bar and the online pill hide.
+- **Tables:** below 768 px every data table shows each row as a labelled card (`rtable` + `TableLabels`), with no cut-off columns. This covers sales, deliveries, products, categories, users, branches, audit, stock, prices, the invoice editor and the data clean-up list.
+- **Filters:** on phones, filter forms fold behind a **Filters** button with an active-filter count, and fields sit two per row.
+- **Touch:**
+  - Inputs are 16 px on phones, so iOS does not zoom on focus.
+  - Buttons are 44 px; filter controls are 44 px on touch screens.
+  - The overview has a quick-actions row (New sale, Deliveries, Bills, Reports) and two-column stat cards.
+
+**Tests**
+- `tests/e2e/screens.mjs` (new) passes for every screen at **phone 390×844, phone landscape 844×390, tablet 820×1180 and desktop 1440×900**:
+  - 26 admin pages (owner), 9 till pages (cashier, including the open bill sheet and the delivery form), plus login and download.
+  - It fails if the page is wider than the screen or any element sticks out.
+  - The menu opens with every link, sits fully on screen, has Sign out and closes with Esc. The bottom tabs are visible.
+- All earlier suites still pass:
+  - phase1, phase2, pwa, delivery, inventory, reports, final, apps;
+  - Vitest 85/85;
+  - tsc, eslint and the production build.
+- Two test steps were updated for the new phone UI:
+  - pwa: Sign out is now in the ☰ menu;
+  - apps: the version is now 1.2.0.
+- **Apps 1.2.0:**
+  - APK `HFS-POS-1.2.0.apk` (versionCode 3) is signed with the same key, certificate SHA-256 `17:55:05:B9…94:28`. It has a white navigation bar to match the tabs.
+  - Windows `HFS-POS-Setup-1.2.0.exe` built with NSIS.
+  - Installed 1.1.0 apps show the new screens without reinstalling, because both load the live site.
+
+**Not done here:** real-device checks of the APK and EXE on a physical phone or PC. There is no emulator or Wine in the container.

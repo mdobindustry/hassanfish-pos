@@ -2,18 +2,18 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
 export const inputClass =
-  "block w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink shadow-xs outline-none transition placeholder:text-muted/70 focus:border-navy-700 focus:ring-2 focus:ring-navy-700/15 disabled:bg-offwhite aria-invalid:border-brand-red";
+  "block w-full rounded-lg border border-line bg-white px-3 py-2.5 text-base sm:py-2 sm:text-sm text-ink shadow-xs outline-none transition placeholder:text-muted/70 focus:border-navy-700 focus:ring-2 focus:ring-navy-700/15 disabled:bg-offwhite aria-invalid:border-brand-red";
 
 export function PageHeader({ title, description, actions, back }: { title: string; description?: ReactNode; actions?: ReactNode; back?: { href: string; label: string } }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-6 sm:gap-4">
+      <div className="min-w-0">
         {back && (
           <Link href={back.href} className="mb-1 inline-block text-sm font-semibold text-muted hover:text-navy-900">
             ← {back.label}
           </Link>
         )}
-        <h1 className="text-2xl font-bold text-navy-900">{title}</h1>
+        <h1 className="text-xl font-bold text-navy-900 sm:text-2xl">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -23,7 +23,7 @@ export function PageHeader({ title, description, actions, back }: { title: strin
 
 export function Card({ title, description, children, className = "", actions }: { title?: string; description?: ReactNode; children: ReactNode; className?: string; actions?: ReactNode }) {
   return (
-    <section className={`rounded-2xl border border-line bg-white p-5 shadow-[var(--shadow-card)] ${className}`}>
+    <section className={`rounded-2xl border border-line bg-white p-4 sm:p-5 shadow-[var(--shadow-card)] ${className}`}>
       {(title || actions) && (
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
@@ -78,7 +78,7 @@ export function Checkbox({ label, hint, ...props }: ComponentProps<"input"> & { 
   );
 }
 
-const btnBase = "inline-flex items-center justify-center gap-2 rounded-lg px-4 h-10 text-sm font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap";
+const btnBase = "inline-flex items-center justify-center gap-2 rounded-lg px-4 h-11 sm:h-10 text-sm font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap";
 const btnVariants = {
   primary: "bg-brand-red text-white hover:bg-brand-red-dark shadow-sm shadow-brand-red/20",
   secondary: "bg-navy-900 text-white hover:bg-navy-800",
@@ -125,8 +125,8 @@ export function Notice({ tone = "success", children }: { tone?: "success" | "err
 
 export function Table({ head, children, empty }: { head: ReactNode; children: ReactNode; empty?: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-white shadow-[var(--shadow-card)]">
-      <table className="w-full min-w-[640px] text-left text-sm">
+    <div className="rtable-wrap overflow-x-auto rounded-2xl border border-line bg-white shadow-[var(--shadow-card)]">
+      <table className="rtable w-full min-w-[640px] text-left text-sm">
         <thead className="border-b border-line bg-offwhite text-xs font-semibold tracking-wide text-muted uppercase">{head}</thead>
         <tbody className="divide-y divide-line">{children}</tbody>
       </table>

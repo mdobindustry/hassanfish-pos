@@ -4,7 +4,7 @@ import { TillHeader } from "@/components/layout/till-header";
 export default async function StockLayout({ children }: LayoutProps<"/stock">) {
   const user = await requireTill();
   return (
-    <div className="min-h-dvh bg-offwhite">
+    <div className="tabbar-pad min-h-dvh bg-offwhite lg:pb-0 print:p-0">
       <div className="print:hidden">
         <TillHeader user={user} current="stock" />
       </div>

@@ -14,7 +14,7 @@ export default async function PickupLocationPage() {
   if (!can(user, "branch.location", { branchId: user.branch.id })) redirect("/denied");
   const branch = await db.branch.findUniqueOrThrow({ where: { id: user.branch.id }, select: { name: true, address: true, pickupLocationUrl: true } });
   return (
-    <div className="min-h-dvh">
+    <div className="tabbar-pad min-h-dvh lg:pb-0">
       <TillHeader user={user} current="deliveries" />
       <main className="mx-auto max-w-lg px-4 py-6">
         <Link href="/deliveries" className="text-sm font-semibold text-navy-900 hover:underline">← Delivery orders</Link>

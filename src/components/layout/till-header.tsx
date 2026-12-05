@@ -3,61 +3,104 @@ import type { SessionUser } from "@/lib/auth/session";
 import { can, ROLE_LABEL } from "@/lib/permissions";
 import { LogoutButton } from "@/components/pwa/logout-button";
 import { InstallApp } from "@/components/pwa/install-app";
+import { MenuButton, MobileNav, type MobileTab } from "@/components/layout/mobile-nav";
+import type { NavItem } from "@/components/layout/admin-nav";
 
 const tab = "rounded-lg px-2.5 py-1.5 hover:bg-white/10 aria-[current=page]:bg-white/15 aria-[current=page]:font-semibold";
 
-/** Header of the till screens (billing, delivery orders, bills). */
-export function TillHeader({ user, current }: { user: SessionUser & { branch: NonNullable<SessionUser["branch"]> }; current: "pos" | "deliveries" | "sales" | "printer" | "stock" }) {
+type Current = "pos" | "deliveries" | "sales" | "printer" | "stock";
+
+/**
+ * Header of the till screens (billing, delivery orders, bills, stock).
+ * Phones/tablets: compact bar with a menu button + bottom tab bar (Billing, Delivery, Bills, Stock, More).
+ * From 1024px: every link in the header.
+ */
+export function TillHeader({ user, current }: { user: SessionUser & { branch: NonNullable<SessionUser["branch"]> }; current: Current }) {
+  const b = { branchId: user.branch.id };
+  const canDelivery = can(user, "delivery.view", b);
+  const canStock = can(user, "stock.view", b);
+  const isAdmin = user.role !== "CASHIER";
+  const at = (c: Current) => (current === c ? "page" : undefined);
+
+  const items: NavItem[] = [
+    { href: "/pos", label: "Billing (new sale)", icon: "pos", group: "Till" },
+    ...(canDelivery ? [{ href: "/deliveries", label: "Delivery orders", icon: "truck", group: "Till" }] : []),
+    { href: "/sales", label: "Today's bills", icon: "receipt", group: "Till" },
+    ...(canStock
+      ? [
+          { href: "/stock", label: "Branch stock", icon: "boxes", group: "Stock" },
+          { href: "/stock/history", label: "Stock history", icon: "audit", group: "Stock" },
+        ]
+      : []),
+    { href: "/pos/printer", label: "Printer setup", icon: "printer", group: "Device" },
+    { href: "/download", label: "Download app", icon: "download", group: "Device" },
+    ...(user.branchIds.length > 1 ? [{ href: "/branch", label: "Switch branch", icon: "swap", group: "Device" }] : []),
+    ...(isAdmin ? [{ href: "/admin", label: "Admin panel", icon: "overview", group: "Admin" }] : []),
+  ];
+  const tabs: MobileTab[] = [
+    { href: "/pos", label: "Billing", icon: "pos" },
+    ...(canDelivery ? [{ href: "/deliveries", label: "Delivery", icon: "truck" }] : []),
+    { href: "/sales", label: "Bills", icon: "receipt" },
+    ...(canStock ? [{ href: "/stock", label: "Stock", icon: "boxes", match: ["/stock/history"] }] : []),
+  ];
+
   return (
-    <header className="flex shrink-0 items-center justify-between gap-3 bg-navy-950 px-3 py-2 text-white">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="rounded-lg bg-white px-2 py-1">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-small.webp" alt="Hassan Fish Store" width={155} height={112} className="h-7 w-auto" />
-        </span>
-        <div className="min-w-0 leading-tight">
-          <p className="truncate text-sm font-bold">{user.branch.name}</p>
-          <p className="truncate text-xs text-white/60">
-            {user.name} · {ROLE_LABEL[user.role]}
-          </p>
+    <>
+      <header className="flex shrink-0 items-center justify-between gap-2 bg-navy-950 px-3 py-2 text-white print:hidden" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="shrink-0 rounded-lg bg-white px-2 py-1">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-small.webp" alt="Hassan Fish Store" width={155} height={112} className="h-7 w-auto" />
+          </span>
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-sm font-bold">{user.branch.name}</p>
+            <p className="truncate text-xs text-white/60">
+              {user.name} · {ROLE_LABEL[user.role]}
+            </p>
+          </div>
         </div>
-      </div>
-      <nav className="flex shrink-0 items-center gap-0.5 overflow-x-auto text-sm">
-        <InstallApp />
-        <Link href="/pos" aria-current={current === "pos" ? "page" : undefined} className={tab}>
-          Billing
-        </Link>
-        {can(user, "delivery.view", { branchId: user.branch.id }) && (
-          <Link href="/deliveries" aria-current={current === "deliveries" ? "page" : undefined} className={tab}>
-            Delivery
+        <div className="flex shrink-0 items-center gap-1 lg:hidden">
+          <InstallApp className="hidden rounded-lg bg-white/10 px-2.5 py-2 text-sm font-semibold text-white sm:block" />
+          <MenuButton className="grid size-11 place-items-center rounded-xl hover:bg-white/10 active:bg-white/15" />
+        </div>
+        <nav aria-label="Till" className="hidden shrink-0 items-center gap-0.5 text-sm lg:flex">
+          <InstallApp />
+          <Link href="/pos" aria-current={at("pos")} className={tab}>
+            Billing
           </Link>
-        )}
-        {can(user, "stock.view", { branchId: user.branch.id }) && (
-          <Link href="/stock" aria-current={current === "stock" ? "page" : undefined} className={tab}>
-            Stock
+          {canDelivery && (
+            <Link href="/deliveries" aria-current={at("deliveries")} className={tab}>
+              Delivery
+            </Link>
+          )}
+          {canStock && (
+            <Link href="/stock" aria-current={at("stock")} className={tab}>
+              Stock
+            </Link>
+          )}
+          <Link href="/sales" aria-current={at("sales")} className={tab}>
+            Bills
           </Link>
-        )}
-        <Link href="/sales" aria-current={current === "sales" ? "page" : undefined} className={`${tab} hidden sm:block`}>
-          Bills
-        </Link>
-        <Link href="/pos/printer" aria-current={current === "printer" ? "page" : undefined} className={`${tab} hidden md:block`}>
-          Printer
-        </Link>
-        <Link href="/download" className={`${tab} hidden xl:block`}>
-          App
-        </Link>
-        {user.branchIds.length > 1 && (
-          <Link href="/branch" className={`${tab} hidden lg:block`}>
-            Branch
+          <Link href="/pos/printer" aria-current={at("printer")} className={tab}>
+            Printer
           </Link>
-        )}
-        {user.role !== "CASHIER" && (
-          <Link href="/admin" className={`${tab} hidden sm:block`}>
-            Admin
+          <Link href="/download" className={`${tab} hidden xl:block`}>
+            App
           </Link>
-        )}
-        <LogoutButton userId={user.id} className="ms-1 rounded-lg bg-white/10 px-2.5 py-1.5 font-semibold hover:bg-white/20" />
-      </nav>
-    </header>
+          {user.branchIds.length > 1 && (
+            <Link href="/branch" className={tab}>
+              Branch
+            </Link>
+          )}
+          {isAdmin && (
+            <Link href="/admin" className={tab}>
+              Admin
+            </Link>
+          )}
+          <LogoutButton userId={user.id} className="ms-1 rounded-lg bg-white/10 px-2.5 py-1.5 font-semibold hover:bg-white/20" />
+        </nav>
+      </header>
+      <MobileNav items={items} tabs={tabs} user={{ id: user.id, name: user.name, roleLabel: ROLE_LABEL[user.role], branchName: user.branch.name }} extra={<InstallApp className="h-11 w-full rounded-xl bg-navy-900 text-sm font-semibold text-white" />} />
+    </>
   );
 }

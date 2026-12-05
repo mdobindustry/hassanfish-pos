@@ -103,8 +103,8 @@ export function InvoiceEditor(p: Props) {
     <div className="space-y-5">
       <section className="rounded-2xl border border-line bg-white p-4" aria-labelledby="items-h">
         <h2 id="items-h" className="mb-3 font-bold text-navy-900">Items</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[540px] text-sm">
+        <div className="rtable-wrap overflow-x-auto">
+          <table className="rtable rtable-plain w-full min-w-[540px] text-sm">
             <thead className="text-left text-xs text-muted uppercase">
               <tr>
                 <th className="py-2 pr-2">Item</th>
