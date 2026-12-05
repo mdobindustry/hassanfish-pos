@@ -11,7 +11,7 @@ The app is a **Trusted Web Activity (TWA)**: a small Android app that opens `htt
 |---|---|
 | Package id | `com.hassanfishstore.pos` |
 | App name | HFS POS |
-| Current version | 1.1.0 (versionCode 2) |
+| Current version | 1.2.0 (versionCode 3) |
 | Min. Android | 5.0 (API 21), with Google Chrome installed |
 | Signing certificate SHA-256 | `17:55:05:B9:9C:2C:97:36:3C:BA:75:EE:E9:A2:1A:DB:6B:B9:76:38:5F:34:03:E7:F1:75:21:A2:7F:35:94:28` |
 

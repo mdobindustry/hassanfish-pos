@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterPanel } from "@/components/ui/filter-panel";
 import { useState } from "react";
 import { PERIOD_LABEL, REPORT_PERIODS, type ReportPeriod } from "@/features/reports/period";
 
@@ -17,6 +18,7 @@ export function ReportFilters({
   const sel = "mt-1 h-10 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink";
   const lbl = "text-xs font-semibold text-muted";
   return (
+    <FilterPanel>
     <form role="search" aria-label="Report filters" className="mb-5 grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto] print:hidden">
       <label className={lbl}>
         Report
@@ -88,5 +90,6 @@ export function ReportFilters({
       </label>
       <button className="h-10 self-end rounded-lg bg-navy-900 px-5 text-sm font-semibold text-white">Generate report</button>
     </form>
+    </FilterPanel>
   );
 }

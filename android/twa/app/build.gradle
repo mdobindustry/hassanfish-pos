@@ -1,8 +1,8 @@
 plugins { id 'com.android.application' }
 
 // One place for the app version. The download page reads the same numbers from src/lib/app-release.ts.
-def appVersionCode = 2
-def appVersionName = "1.1.0"
+def appVersionCode = 3
+def appVersionName = "1.2.0"
 def host = "pos.hassanfishstore.com"
 
 android {
@@ -21,7 +21,8 @@ android {
         resValue "string", "assetStatements", """[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://${host}\\"}}]"""
         resValue "color", "colorPrimary", "#0B2131"
         resValue "color", "colorPrimaryDark", "#0B2131"
-        resValue "color", "navigationColor", "#0B2131"
+        resValue "color", "navigationColor", "#FFFFFF"
+        resValue "color", "navigationDividerColor", "#DFE6EB"
         resValue "color", "backgroundColor", "#0B2131"
     }
     // Signing: pass the keystore through environment variables (never committed). See docs/ANDROID_APP.md.

@@ -25,28 +25,38 @@ export const APP_BUILDS: AppBuild[] = [
   {
     platform: "android",
     title: "Android app (APK)",
-    version: "1.1.0",
-    versionCode: 2,
+    version: "1.2.0",
+    versionCode: 3,
     released: "2026-12-05",
-    file: "/downloads/HFS-POS-1.1.0.apk",
-    size: 547736,
-    sha256: "8e823486517a960fbc12c43e6ac9196e9ae7f77a5a029578e3093f22aca3f54e",
+    file: "/downloads/HFS-POS-1.2.0.apk",
+    size: 547776,
+    sha256: "9930400f6dc9eaf8af582af3cf78e297a14cdd0d70d8cfe16e7c4b59bc570714",
     requires: "Android 5.0 or newer with Google Chrome installed",
   },
   {
     platform: "windows",
     title: "Windows desktop app",
-    version: "1.1.0",
+    version: "1.2.0",
     released: "2026-12-05",
-    file: "/downloads/HFS-POS-Setup-1.1.0.exe",
-    size: 286251,
-    sha256: "d84c45f7320e1f32707cc84d8c59586623d29a0f16f38b3c5e97f1989850f438",
+    file: "/downloads/HFS-POS-Setup-1.2.0.exe",
+    size: 286236,
+    sha256: "e07266e1a13305833b8e8b72e8500c5f2a0c9d81b5f5b8e84a354914056272d1",
     requires: "Windows 10 or 11 with Microsoft Edge (built in) or Google Chrome",
   },
 ];
 
 /** What changed, newest first. Shown on the Download App page. */
 export const RELEASE_NOTES: { version: string; date: string; notes: string[] }[] = [
+  {
+    version: "1.2.0",
+    date: "2026-12-05",
+    notes: [
+      "New mobile design: bottom tab bar (Billing, Delivery, Bills, Stock / Home, Sales, Delivery, Reports) and a full menu with every section.",
+      "Tables become easy-to-read cards on phones; filters fold away; bigger touch buttons; no sideways scrolling.",
+      "Till: always-visible bill bar, bigger Print bill / Deliver order buttons, works in portrait and landscape.",
+      "Android: white navigation bar to match the app. Existing installs also get the new screens automatically.",
+    ],
+  },
   {
     version: "1.1.0",
     date: "2026-12-05",

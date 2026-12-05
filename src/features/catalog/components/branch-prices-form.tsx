@@ -19,11 +19,11 @@ export function BranchPricesForm({ branchId, rows: initial }: { branchId: string
         <>
           <input type="hidden" name="payload" value={payload} />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search product" aria-label="Search product" className={`${inputClass} max-w-xs`} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search product" aria-label="Search product" className={`${inputClass} sm:max-w-xs`} />
             <button type="submit" disabled={pending} className={btn("primary")}>{pending ? "Saving…" : "Save prices"}</button>
           </div>
-          <div className="overflow-x-auto rounded-2xl border border-line bg-white shadow-[var(--shadow-card)]">
-            <table className="w-full min-w-[640px] text-sm">
+          <div className="rtable-wrap overflow-x-auto rounded-2xl border border-line bg-white shadow-[var(--shadow-card)]">
+            <table className="rtable w-full min-w-[640px] text-sm">
               <thead className="border-b border-line bg-offwhite text-left text-xs font-semibold tracking-wide text-muted uppercase">
                 <tr>
                   <th className="px-4 py-3">Product</th>

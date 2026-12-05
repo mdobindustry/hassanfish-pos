@@ -1,3 +1,4 @@
+import { FilterPanel } from "@/components/ui/filter-panel";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
@@ -43,6 +44,7 @@ export default async function AdminDeliveriesPage({ searchParams }: PageProps<"/
         title="Delivery orders"
         description={`${total} order(s) · orders ${formatRs(d(agg._sum.grandTotal))} · delivery fares ${formatRs(d(agg._sum.deliveryFare))} · riders collect ${formatRs(d(agg._sum.collectAmount))} · products not yet paid ${formatRs(d(toCollect._sum.grandTotal))} (cancelled excluded)`}
       />
+      <FilterPanel active={[f.from, f.to, f.branch, f.service, f.status, f.pay, f.q].filter(Boolean).length}>
       <form className="mb-4 grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-4 lg:grid-cols-[repeat(7,1fr)_auto]" role="search">
         <label className="text-xs font-semibold text-muted">From<input type="date" name="from" defaultValue={f.from} className={sel} /></label>
         <label className="text-xs font-semibold text-muted">To<input type="date" name="to" defaultValue={f.to} className={sel} /></label>
@@ -73,6 +75,7 @@ export default async function AdminDeliveriesPage({ searchParams }: PageProps<"/
         <label className="text-xs font-semibold text-muted">Search<input name="q" defaultValue={f.q} placeholder="Name, phone, order or bike no" className={sel} /></label>
         <button className="h-10 self-end rounded-lg bg-navy-900 px-4 text-sm font-semibold text-white">Show</button>
       </form>
+      </FilterPanel>
       <DeliveryTable rows={rows} showBranch={branches.length > 1} />
       {total > PAGE && (
         <nav className="mt-4 flex justify-between text-sm" aria-label="Pagination">

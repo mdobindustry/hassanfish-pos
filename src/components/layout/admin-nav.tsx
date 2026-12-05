@@ -18,8 +18,25 @@ const ICONS: Record<string, string> = {
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
   pos: "M3 4h18v12H3zM8 20h8M12 16v4",
   receipt: "M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4",
+  truck: "M1 4h14v12H1zM15 9h4l4 4v3h-8M5.5 19.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18.5 19.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
+  chart: "M3 3v18h18M7 15l4-4 3 3 6-6",
+  boxes: "M3 9l9-5 9 5-9 5zM3 9v6l9 5 9-5V9",
+  printer: "M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z",
+  download: "M12 3v12M7 10l5 5 5-5M4 21h16",
+  plus: "M12 5v14M5 12h14",
+  database: "M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  tag: "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01",
+  swap: "M7 7h13l-4-4M17 17H4l4 4",
   social: "M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4",
 };
+
+export function NavIcon({ name, size = 18 }: { name: string; size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      <path d={ICONS[name] ?? ICONS.overview} />
+    </svg>
+  );
+}
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS | string; group?: string };
 
@@ -33,13 +50,13 @@ export function AdminNav({ items }: { items: NavItem[] }) {
   };
   return (
     <nav aria-label="Admin">
-      <ul className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-visible lg:pb-0">
+      <ul className="flex flex-col gap-1 px-3">
         {items.map((n, i) => {
           const active = isActive(n.href);
           const heading = n.group && n.group !== items[i - 1]?.group ? n.group : null;
           return (
             <li key={n.href}>
-              {heading && <p className="hidden px-3 pt-3 pb-1 text-[11px] font-bold tracking-wider text-muted/80 uppercase lg:block">{heading}</p>}
+              {heading && <p className="px-3 pt-3 pb-1 text-[11px] font-bold tracking-wider text-muted/80 uppercase">{heading}</p>}
               <Link
                 href={n.href}
                 aria-current={active ? "page" : undefined}
@@ -47,9 +64,7 @@ export function AdminNav({ items }: { items: NavItem[] }) {
                   active ? "bg-brand-red text-white shadow-md shadow-brand-red/25" : "text-navy-900/75 hover:bg-navy-100 hover:text-navy-900"
                 }`}
               >
-                <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d={ICONS[n.icon] ?? ICONS.overview} />
-                </svg>
+                <NavIcon name={n.icon} />
                 {n.label}
               </Link>
             </li>

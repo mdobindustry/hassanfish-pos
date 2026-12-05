@@ -411,12 +411,12 @@ export function Till({
   const ready = lines.length > 0 && goneCount === 0;
 
   return (
-    <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_400px]">
       {/* ── Products ── */}
-      <section className="flex min-h-0 flex-col" aria-label="Products" data-till-ready={restored ? "1" : undefined}>
-        <div className="space-y-2 border-b border-line bg-white p-3">
+      <section className="flex min-h-0 min-w-0 flex-col" aria-label="Products" data-till-ready={restored ? "1" : undefined}>
+        <div className="space-y-2 border-b border-line bg-white p-3 [@media(max-height:500px)]:py-2">
           <div className="flex gap-2">
-            <label className="relative flex-1">
+            <label className="relative min-w-0 flex-1">
               <span className="sr-only">Search or scan</span>
               <svg aria-hidden viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted">
                 <circle cx="11" cy="11" r="7" />
@@ -433,7 +433,7 @@ export function Till({
                     onSearchEnter();
                   }
                 }}
-                placeholder="Search name / code, or scan barcode (F2)"
+                placeholder="Search or scan barcode"
                 className="h-12 w-full rounded-xl border border-line bg-offwhite ps-10 pe-3 text-base outline-none focus:border-navy-700 focus:bg-white"
                 inputMode="search"
                 autoComplete="off"
@@ -470,7 +470,7 @@ export function Till({
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold" aria-live="polite">
+          <div className={`flex flex-wrap items-center gap-2 text-xs font-semibold ${online && queue.length === 0 ? "[@media(max-height:500px)]:hidden" : ""}`} aria-live="polite">
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${online ? "bg-emerald-50 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
               <span aria-hidden className={`size-2 rounded-full ${online ? "bg-emerald-500" : "bg-amber-500"}`} />
               {online ? "Online" : "Offline — sales are kept on this device"}
@@ -494,7 +494,7 @@ export function Till({
             </p>
           )}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-28 lg:pb-3">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
           {items.length === 0 ? (
             <p className="rounded-xl border border-dashed border-line bg-white p-6 text-center text-sm text-muted">No products on sale at this branch yet. Add products in Admin → Products.</p>
           ) : filtered.length === 0 ? (
@@ -527,12 +527,26 @@ export function Till({
             </ul>
           )}
         </div>
+        {/* ── Phone/tablet: bill summary bar (opens the bill sheet) ── */}
+        <div className="shrink-0 border-t border-line bg-white px-3 py-2 shadow-[0_-8px_24px_-14px_rgb(0_0_0/0.3)] lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileCart(true)}
+            className={`flex h-13 w-full items-center [@media(max-height:500px)]:h-11 justify-between gap-3 rounded-xl px-4 font-bold text-white transition active:scale-[0.99] ${lines.length ? "bg-brand-red shadow-md shadow-brand-red/25" : "bg-navy-900"}`}
+          >
+            <span className="flex items-center gap-2">
+              <span className="grid min-w-7 place-items-center rounded-full bg-white/20 px-1.5 text-sm tabular-nums">{itemCount}</span>{" "}
+              <span>item(s) · View bill</span>
+            </span>
+            <span className="text-lg tabular-nums">{formatRs(totals.grandTotal)} →</span>
+          </button>
+        </div>
       </section>
 
       {/* ── Bill (desktop panel / mobile sheet) ── */}
       <section
         aria-label="Current bill"
-        className={`${mobileCart ? "fixed inset-0 z-40 flex" : "hidden"} flex-col bg-white lg:static lg:z-auto lg:flex lg:min-h-0 lg:border-s lg:border-line`}
+        className={`${mobileCart ? "fixed inset-0 z-40 flex" : "hidden"} flex-col bg-white pb-safe lg:static lg:pb-0 lg:z-auto lg:flex lg:min-h-0 lg:border-s lg:border-line`}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="font-bold text-navy-900">Bill · {itemCount} item(s)</h2>
@@ -542,8 +556,8 @@ export function Till({
                 Clear
               </button>
             )}
-            <button type="button" onClick={() => setMobileCart(false)} className="rounded-lg px-3 py-1.5 text-sm font-semibold hover:bg-navy-100 lg:hidden">
-              Close
+            <button type="button" onClick={() => setMobileCart(false)} className="h-10 rounded-lg bg-navy-100 px-3 text-sm font-semibold text-navy-900 lg:hidden">
+              ← Add more
             </button>
           </div>
         </div>
@@ -564,7 +578,7 @@ export function Till({
                 </span>
               </button>
               <span className="font-bold tabular-nums">{formatRs(totals.lineTotals[idx])}</span>
-              <button type="button" aria-label={`Remove ${l.item.name}`} onClick={() => changeBill(() => setLines((ls) => ls.filter((x) => x.id !== l.id)))} className="grid size-8 place-items-center rounded-full text-muted hover:bg-red-50 hover:text-brand-red">
+              <button type="button" aria-label={`Remove ${l.item.name}`} onClick={() => changeBill(() => setLines((ls) => ls.filter((x) => x.id !== l.id)))} className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-red-50 hover:text-brand-red lg:size-8">
                 ✕
               </button>
             </li>
@@ -586,7 +600,7 @@ export function Till({
               type="button"
               disabled={!ready}
               onClick={() => setModal("pay")}
-              className="flex h-12 flex-col items-center justify-center rounded-lg bg-brand-red px-2 text-white shadow-md shadow-brand-red/20 hover:bg-brand-red-dark disabled:opacity-40"
+              className="flex h-14 flex-col items-center justify-center rounded-lg bg-brand-red px-2 lg:h-12 text-white shadow-md shadow-brand-red/20 hover:bg-brand-red-dark disabled:opacity-40"
             >
               <span className="text-base leading-tight font-extrabold">Print bill</span>
               <span className="text-[11px] leading-tight font-semibold opacity-85">In-store sale<span className="hidden lg:inline"> · F9</span></span>
@@ -596,7 +610,7 @@ export function Till({
                 type="button"
                 disabled={!ready}
                 onClick={() => setModal("deliver")}
-                className="flex h-12 flex-col items-center justify-center rounded-lg bg-navy-900 px-2 text-white shadow-md shadow-navy-900/20 hover:bg-navy-800 disabled:opacity-40"
+                className="flex h-14 flex-col items-center justify-center rounded-lg bg-navy-900 px-2 lg:h-12 text-white shadow-md shadow-navy-900/20 hover:bg-navy-800 disabled:opacity-40"
               >
                 <span className="text-base leading-tight font-extrabold">Deliver order</span>
                 <span className="text-[11px] leading-tight font-semibold opacity-85">Courier / rider<span className="hidden lg:inline"> · F8</span></span>
@@ -607,7 +621,7 @@ export function Till({
             type="button"
             disabled={!lines.length || !config.canDiscount}
             onClick={() => setModal("discount")}
-            className="h-10 w-full rounded-xl border border-line text-sm font-semibold text-navy-900 hover:bg-navy-100 disabled:opacity-40"
+            className="h-11 w-full rounded-xl border border-line text-sm font-semibold lg:h-10 text-navy-900 hover:bg-navy-100 disabled:opacity-40"
             title={config.canDiscount ? "Discount (F4)" : "Discounts are not allowed for your account"}
           >
             Discount{totals.discount.greaterThan(0) ? ` (−${formatRs(totals.discount)})` : ""}
@@ -615,15 +629,6 @@ export function Till({
         </div>
       </section>
 
-      {/* ── Mobile bottom bar ── */}
-      {!mobileCart && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white p-3 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)] lg:hidden">
-          <button type="button" onClick={() => setMobileCart(true)} className="flex h-14 w-full items-center justify-between rounded-xl bg-navy-900 px-4 font-bold text-white">
-            <span>{itemCount} item(s)</span>
-            <span className="text-lg tabular-nums">{formatRs(totals.grandTotal)} →</span>
-          </button>
-        </div>
-      )}
 
       {showQueue && <QueueDialog queue={queue} online={online} syncing={syncing} onSync={() => void syncNow(true)} onClose={() => setShowQueue(false)} />}
 

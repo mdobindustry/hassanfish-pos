@@ -28,7 +28,7 @@ The app opens `https://pos.hassanfishstore.com/pos` in its own window, with no a
 Built with NSIS (`makensis`, available on Linux and Windows):
 ```bash
 cd windows
-makensis -DVERSION=1.1.0 hfs-pos.nsi     # → HFS-POS-Setup-1.1.0.exe
+makensis -DVERSION=1.2.0 hfs-pos.nsi     # → HFS-POS-Setup-1.2.0.exe
 ```
 Then copy the `.exe` to `public/downloads/` and update `src/lib/app-release.ts` (version, size, SHA-256, notes).
 

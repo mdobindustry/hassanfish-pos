@@ -1,3 +1,4 @@
+import { FilterPanel } from "@/components/ui/filter-panel";
 import type { Metadata } from "next";
 import type { Prisma } from "@/generated/prisma/client";
 import { requirePermission } from "@/lib/auth/guard";
@@ -39,6 +40,7 @@ export default async function AdminSalesPage({ searchParams }: PageProps<"/admin
   return (
     <div className="max-w-6xl">
       <PageHeader title="Sales" description={`${total} bill(s) · net ${formatRs(d(agg._sum.grandTotal).minus(d(agg._sum.refundedTotal)))} (voided bills excluded)`} />
+      <FilterPanel active={[f.to, f.branch, f.status, f.pay, f.q].filter(Boolean).length}>
       <form className="mb-4 grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-3 lg:grid-cols-[repeat(6,1fr)_auto]" role="search">
         <label className="text-xs font-semibold text-muted">From<input type="date" name="from" defaultValue={f.from ?? new Date(startOfPktDay().getTime() + 5 * 3600000).toISOString().slice(0, 10)} className="mt-1 h-10 w-full rounded-lg border border-line px-2 text-sm text-ink" /></label>
         <label className="text-xs font-semibold text-muted">To<input type="date" name="to" defaultValue={f.to} className="mt-1 h-10 w-full rounded-lg border border-line px-2 text-sm text-ink" /></label>
@@ -66,6 +68,7 @@ export default async function AdminSalesPage({ searchParams }: PageProps<"/admin
         <label className="text-xs font-semibold text-muted">Receipt no.<input name="q" defaultValue={f.q} className="mt-1 h-10 w-full rounded-lg border border-line px-2 font-mono text-sm text-ink" /></label>
         <button className="h-10 self-end rounded-lg bg-navy-900 px-4 text-sm font-semibold text-white">Show</button>
       </form>
+      </FilterPanel>
       <SalesTable rows={rows} showBranch={branches.length > 1} />
       {total > PAGE && (
         <nav className="mt-4 flex justify-between text-sm" aria-label="Pagination">

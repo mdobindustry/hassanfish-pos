@@ -1,3 +1,5 @@
+import { FilterPanel } from "@/components/ui/filter-panel";
+
 /** GET form for stock reports: branch (admin), period, category, search. */
 export function StockFilters({
   values,
@@ -13,6 +15,7 @@ export function StockFilters({
   const sel = "mt-1 h-10 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink";
   const lbl = "text-xs font-semibold text-muted";
   return (
+    <FilterPanel>
     <form role="search" aria-label="Report filters" className="mb-5 grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-3 lg:grid-cols-[repeat(6,minmax(0,1fr))_auto] print:hidden">
       {branches && (
         <label className={lbl}>
@@ -75,5 +78,6 @@ export function StockFilters({
       </label>
       <button className="h-10 self-end rounded-lg bg-navy-900 px-4 text-sm font-semibold text-white">Show</button>
     </form>
+    </FilterPanel>
   );
 }

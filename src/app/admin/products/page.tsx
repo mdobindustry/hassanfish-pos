@@ -1,3 +1,4 @@
+import { FilterPanel } from "@/components/ui/filter-panel";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
@@ -40,6 +41,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
           </>
         }
       />
+      <FilterPanel>
       <form className="mb-4 grid gap-2 rounded-2xl border border-line bg-white p-3 sm:grid-cols-[1fr_200px_150px_auto]" role="search">
         <input name="q" defaultValue={q} placeholder="Name, code or barcode" aria-label="Search products" className="h-10 rounded-lg border border-line px-3 text-sm" />
         <select name="category" defaultValue={cat ?? ""} aria-label="Category" className="h-10 rounded-lg border border-line px-2 text-sm">
@@ -52,6 +54,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/admin/p
         </select>
         <button className="h-10 rounded-lg bg-navy-900 px-4 text-sm font-semibold text-white">Filter</button>
       </form>
+      </FilterPanel>
       <Table
         head={
           <tr>

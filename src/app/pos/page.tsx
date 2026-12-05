@@ -13,7 +13,7 @@ export default async function PosPage() {
   const user = await requireTill();
   const [{ items, categories }, settings, printInfo] = await Promise.all([getTillCatalog(user.branch.id), getSettings(), getPrintInfo(user.branch.id, user.name)]);
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="tabbar-space flex h-dvh flex-col lg:pb-0">
       <TillHeader user={user} current="pos" />
       <Till
         items={items}

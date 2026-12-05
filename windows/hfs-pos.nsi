@@ -1,11 +1,11 @@
 ; HFS POS for Windows — installs a desktop app that opens the live POS (https://pos.hassanfishstore.com)
 ; in its own window using Microsoft Edge (built into Windows 10/11) or Google Chrome.
 ; Same server, database and logins as the browser version: nothing is stored locally except the sign-in cookie.
-; Build: makensis -DVERSION=1.1.0 hfs-pos.nsi   (see docs/WINDOWS_APP.md)
+; Build: makensis -DVERSION=1.2.0 hfs-pos.nsi   (see docs/WINDOWS_APP.md)
 
 Unicode true
 !ifndef VERSION
-  !define VERSION "1.1.0"
+  !define VERSION "1.2.0"
 !endif
 !define APPNAME "HFS POS"
 !define COMPANY "Hassan Fish Store"
