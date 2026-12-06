@@ -19,20 +19,31 @@ export async function buildBackup(opts: { from?: string; to?: string; branchId?:
     db.branch.findMany(),
     db.category.findMany(),
     db.product.findMany({ include: { variants: true, barcodes: true, prices: true } }),
-    db.user.findMany({ select: { id: true, username: true, name: true, role: true, isActive: true, createdAt: true, branches: { select: { branchId: true } } } }),
+    db.user.findMany({ select: { id: true, username: true, name: true, role: true, isActive: true, grantedPermissions: true, revokedPermissions: true, createdAt: true, branches: { select: { branchId: true } } } }),
     db.setting.findMany(),
+  ]);
+  // Hotel / restaurant accounts: always the full ledgers (a balance is meaningless without its history).
+  const [businessAccounts, accountOrders, accountPayments, orderTickets] = await Promise.all([
+    db.businessAccount.findMany({ orderBy: { number: "asc" } }),
+    db.accountOrder.findMany({ orderBy: { number: "asc" }, include: { items: { orderBy: { sortOrder: "asc" } } } }),
+    db.accountPayment.findMany({ orderBy: { number: "asc" } }),
+    db.orderTicket.findMany({ where: where as Prisma.OrderTicketWhereInput, orderBy: { number: "asc" } }),
   ]);
   return {
     format: "hassan-fish-pos-backup",
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     scope: createdAt ? { from: opts.from, to: opts.to, branchId: opts.branchId ?? null } : { all: true, branchId: opts.branchId ?? null },
-    counts: { sales: sales.length, deliveryOrders: deliveryOrders.length, stockMovements: stockMovements.length },
+    counts: { sales: sales.length, deliveryOrders: deliveryOrders.length, stockMovements: stockMovements.length, businessAccounts: businessAccounts.length, accountOrders: accountOrders.length, accountPayments: accountPayments.length, orderTickets: orderTickets.length },
     sales,
     deliveryOrders,
     stockMovements,
     stockTransfers,
     branchStock,
+    businessAccounts,
+    accountOrders,
+    accountPayments,
+    orderTickets,
     master: { branches, categories, products, users, settings },
   };
 }

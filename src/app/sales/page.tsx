@@ -29,7 +29,7 @@ export default async function TillSalesPage({ searchParams }: PageProps<"/sales"
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-navy-900 sm:text-2xl">{q ? `Bills matching ${q}` : "Today's bills"}</h1>
-          <p className="text-sm text-muted">{user.role === "CASHIER" ? "Your bills only." : "Bills of your branches."}</p>
+          <p className="text-sm text-muted">{user.role === "CASHIER" || user.role === "ORDER_TAKER" ? "Your bills only." : "Bills of your branches."}</p>
         </div>
         <Link href="/pos" className={`rounded-lg bg-navy-900 px-4 py-2 text-sm font-semibold text-white ${till ? "hidden lg:inline-block" : ""}`}>Back to till</Link>
       </div>

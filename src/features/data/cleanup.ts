@@ -9,7 +9,8 @@ import { d } from "@/lib/calculations/money";
 /**
  * Database clean-up (Super Admin only). Deletes sales/delivery records that the admin explicitly picks.
  *
- * Never deleted here: users, branches, products, categories, prices, settings, current branch stock and the audit log.
+ * Never deleted here: users, branches, products, categories, prices, settings, current branch stock, the audit log,
+ * and hotel / restaurant accounts with their orders, payments and ledgers (those are kept as financial records).
  * Stock already sold stays sold: deleting an old invoice does not put the items back into stock.
  * Stock history rows that pointed at a deleted invoice are kept (the link is cleared) unless the admin
  * also chooses "clear stock history" in a full clean-up.
@@ -209,5 +210,6 @@ export async function dataCounts() {
     db.category.count(),
     db.sale.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
   ]);
-  return { sales, saleItems, payments, refunds, deliveries, edits, movements, transfers, audit, users, branches, products, categories, oldest: oldest?.createdAt ?? null };
+  const [accounts, accountOrders, accountPayments, tickets] = await Promise.all([db.businessAccount.count(), db.accountOrder.count(), db.accountPayment.count(), db.orderTicket.count()]);
+  return { sales, saleItems, payments, refunds, deliveries, edits, movements, transfers, audit, users, branches, products, categories, accounts, accountOrders, accountPayments, tickets, oldest: oldest?.createdAt ?? null };
 }

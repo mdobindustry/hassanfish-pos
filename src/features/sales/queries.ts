@@ -6,7 +6,7 @@ import { db } from "@/lib/db/client";
 /** Which sales a user may see: cashiers their own, managers/auditors their branches, Super Admin all. */
 export function saleScope(user: SessionUser): Prisma.SaleWhereInput {
   if (user.role === "SUPER_ADMIN") return {};
-  if (user.role === "CASHIER") return { cashierId: user.id, branchId: { in: user.branchIds } };
+  if (user.role === "CASHIER" || user.role === "ORDER_TAKER") return { cashierId: user.id, branchId: { in: user.branchIds } };
   return { branchId: { in: user.branchIds } };
 }
 

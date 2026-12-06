@@ -12,6 +12,9 @@ import { can } from "@/lib/permissions";
 import { stockReport } from "@/features/inventory/report";
 import { stockQty } from "@/features/inventory/units";
 import { METHOD_LABEL as METHOD } from "@/lib/payment-methods";
+import { d } from "@/lib/calculations/money";
+import { listAccounts } from "@/features/accounts/service";
+import { accountNo } from "@/features/accounts/format";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -20,11 +23,15 @@ export default async function OverviewPage() {
   const user = await requirePermission("admin.view");
   const scope = branchFilter(user);
   const showStock = can(user, "stock.view");
-  const [o, stock, branchCodes] = await Promise.all([
+  const showAccounts = can(user, "accounts.view");
+  const [o, stock, branchCodes, accounts] = await Promise.all([
     getOverview(scope),
     showStock ? stockReport({ branchIds: scope }) : Promise.resolve([]),
     db.branch.findMany({ select: { id: true, code: true } }),
+    showAccounts ? listAccounts({ status: "all" }) : Promise.resolve([]),
   ]);
+  const owing = accounts.filter((a) => d(a.balance).greaterThan(0)).sort((a, b) => d(b.balance).comparedTo(a.balance));
+  const owed = owing.reduce((s, a) => s.plus(a.balance), d(0));
   const code = new Map(branchCodes.map((b) => [b.id, b.code]));
   const need = stock.filter((r) => r.status !== "OK").sort((a, b) => a.current.comparedTo(b.current));
   const stat = (label: string, value: string, note?: string) => (
@@ -39,11 +46,12 @@ export default async function OverviewPage() {
     { href: "/admin/deliveries", label: "Deliveries", icon: "truck", ok: can(user, "delivery.view") },
     { href: "/admin/sales", label: "Bills", icon: "receipt", ok: can(user, "sales.view") },
     { href: "/admin/reports", label: "Reports", icon: "chart", ok: can(user, "reports.view") },
+    { href: "/admin/accounts", label: "Accounts", icon: "hotel", ok: can(user, "accounts.view") },
     { href: "/admin/stock", label: "Stock", icon: "boxes", ok: can(user, "stock.view") },
   ].filter((a) => a.ok).slice(0, 4);
   return (
     <div className="max-w-6xl">
-      <PageHeader title="Overview" description={scope ? "Your branches only." : "All branches."} />
+      <PageHeader title={user.role === "BRANCH_MANAGER" && user.branch ? `${user.branch.name} — Manager dashboard` : "Overview"} description={scope ? "Your branches only." : "All branches."} />
       {actions.length > 0 && (
         <nav aria-label="Quick actions" className="mb-4 grid grid-cols-4 gap-2 sm:mb-6 sm:gap-3">
           {actions.map((a) => (
@@ -64,6 +72,31 @@ export default async function OverviewPage() {
         {stat("All-time sales", formatRs(o.totalSales), `${o.totalCount} bill(s)`)}
         {stat("Delivery orders today", formatRs(o.deliveriesToday.total), `${o.deliveriesToday.count} order(s) · ${o.deliveriesOpen} open`)}
       </div>
+      {showAccounts && accounts.length > 0 && (
+        <section aria-labelledby="acc-h" className="mt-6 rounded-2xl border border-line bg-white p-4 shadow-[var(--shadow-card)] sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="acc-h" className="font-bold text-navy-900">
+              Hotel & restaurant balances <span className="ms-1 text-brand-red tabular-nums" data-testid="overview-outstanding">{formatRs(owed.toFixed(2))}</span>
+              <span className="ms-1 text-sm font-normal text-muted">outstanding · {owing.length} of {accounts.length} accounts</span>
+            </h2>
+            <Link href="/admin/accounts" className="text-sm font-semibold text-navy-900 underline">All accounts →</Link>
+          </div>
+          {owing.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">No account owes anything.</p>
+          ) : (
+            <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              {owing.slice(0, 6).map((a) => (
+                <li key={a.id}>
+                  <Link href={`/admin/accounts/${a.id}`} className="flex justify-between gap-2 rounded-lg bg-offwhite px-3 py-2 hover:bg-navy-100">
+                    <span className="min-w-0 truncate"><span className="font-mono text-xs text-muted">{accountNo(a.number)}</span> {a.name}</span>
+                    <span className="shrink-0 font-bold text-brand-red tabular-nums">{formatRs(a.balance)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {showStock && stock.length > 0 && (
         <section aria-labelledby="low-h" className="mt-6 rounded-2xl border border-line bg-white p-4 sm:p-5 shadow-[var(--shadow-card)]">
           <div className="flex items-baseline justify-between gap-2">

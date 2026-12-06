@@ -39,7 +39,14 @@ export default async function UsersPage() {
                 {editable ? <Link href={`/admin/users/${u.id}`} className="font-semibold text-navy-900 hover:underline">{u.name}</Link> : <span className="font-semibold">{u.name}</span>}
               </td>
               <td className={`${td} font-mono text-xs`}>{u.username}</td>
-              <td className={td}>{ROLE_LABEL[u.role]}</td>
+              <td className={td}>
+                {ROLE_LABEL[u.role]}
+                {u.role !== "SUPER_ADMIN" && u.grantedPermissions.length + u.revokedPermissions.length > 0 && (
+                  <span className="ms-2 align-middle">
+                    <Badge tone="blue">Custom permissions</Badge>
+                  </span>
+                )}
+              </td>
               <td className={td}>{u.role === "SUPER_ADMIN" ? "All" : u.branches.map((b) => b.branch.code).join(", ") || "—"}</td>
               <td className={`${td} text-muted`}>{u.lastLoginAt ? dateTime.format(u.lastLoginAt) : "Never"}</td>
               <td className={td}>
