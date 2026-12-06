@@ -9,6 +9,7 @@ import { settle } from "./calc";
 import { priceBill } from "./price-bill";
 import { applyMovements, soldLines } from "@/features/inventory/ledger";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
+import { claimTicket } from "@/features/orders/service";
 
 export const checkoutSchema = z.object({
   idempotencyKey: z.string().uuid(),
@@ -32,6 +33,8 @@ export const checkoutSchema = z.object({
   note: z.string().trim().max(200).optional(),
   /** The total the customer was shown. If prices changed meanwhile, the sale is refused instead of charging a different amount. */
   expectedTotal: z.string().max(16).optional(),
+  /** Waiting order (from an order taker) that this bill settles. */
+  ticketId: z.string().max(40).optional(),
 });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
@@ -98,6 +101,7 @@ export async function checkout(actor: Actor, branchId: string, input: unknown): 
       });
       // Stock leaves the branch with the sale (once: the sale is created once per idempotency key).
       await applyMovements(tx, { branchId, actorId: actor.id, type: "SALE", saleId: s.id }, soldLines(lines, -1));
+      if (b.ticketId) await claimTicket(tx, b.ticketId, branchId, actor.id, { saleId: s.id });
       await tx.auditLog.create({
         data: { actorId: actor.id, action: "sale.create", entityType: "Sale", entityId: s.id, branchId, metadata: { receiptNo, total: s.grandTotal.toFixed(2), discount: totals.discount.toFixed(2), lines: lines.length } },
       });
@@ -111,6 +115,7 @@ export async function checkout(actor: Actor, branchId: string, input: unknown): 
       if (s && s.cashierId === actor.id) return { ok: true, sale: summary(s, true) };
     }
     if (e instanceof Error && e.message === "BRANCH_NOT_ACTIVE") return { ok: false, error: "This branch is not active." };
+    if (e instanceof Error && e.message === "TICKET_TAKEN") return { ok: false, error: "This order was already billed (or cancelled) on another till. Nothing was saved. Start a new bill." };
     throw e;
   }
 }

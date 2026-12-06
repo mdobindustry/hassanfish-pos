@@ -22,11 +22,12 @@ export async function requirePermission(permission: Permission, scope?: { branch
   return user;
 }
 
-/** The till: a signed-in user with a selected branch they may sell in. */
+/** The till: a signed-in user with a selected branch they may sell in (or take orders in). */
 export async function requireTill() {
   const user = await requireUser();
   if (!user.branch) redirect("/branch");
-  if (!can(user, "pos.sell", { branchId: user.branch.id })) redirect("/denied");
+  const b = { branchId: user.branch.id };
+  if (!can(user, "pos.sell", b) && !can(user, "order.take", b)) redirect("/denied");
   return user as SessionUser & { branch: NonNullable<SessionUser["branch"]> };
 }
 

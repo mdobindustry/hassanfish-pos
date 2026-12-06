@@ -50,6 +50,9 @@ export type SessionUser = {
   branchIds: string[];
   /** Branch selected for this session (till/branch context), if any. */
   branch: { id: string; code: string; name: string; city: string } | null;
+  /** Per-user permission changes made by the admin (enforced by `can`). */
+  grants: string[];
+  revokes: string[];
 };
 
 /** Validates the session cookie against the database. Null if absent, expired or the user is inactive. */
@@ -87,6 +90,8 @@ export async function readSession(): Promise<SessionUser | null> {
     mustChangePassword: user.mustChangePassword,
     branchIds,
     branch: branch && { id: branch.id, code: branch.code, name: branch.name, city: branch.city },
+    grants: user.grantedPermissions ?? [],
+    revokes: user.revokedPermissions ?? [],
   };
 }
 

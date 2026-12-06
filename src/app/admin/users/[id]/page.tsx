@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { denyUnless, requirePermission } from "@/lib/auth/guard";
 import { db } from "@/lib/db/client";
 import { manageableRoles } from "@/lib/permissions";
-import { canManageUser } from "@/features/users/rules";
+import { canManageUser, grantablePermissions } from "@/features/users/rules";
 import { unlockUserAction } from "@/features/users/actions";
 import { btn, Notice, PageHeader } from "@/components/ui";
 import { UserForm } from "@/features/users/components/user-form";
@@ -32,7 +32,8 @@ export default async function EditUserPage({ params, searchParams }: PageProps<"
         </form>
       )}
       <UserForm
-        values={{ id: u.id, username: u.username, name: u.name, role: u.role, isActive: u.isActive, branchIds: u.branches.map((b) => b.branchId) }}
+        values={{ id: u.id, username: u.username, name: u.name, role: u.role, isActive: u.isActive, branchIds: u.branches.map((b) => b.branchId), grants: u.grantedPermissions, revokes: u.revokedPermissions }}
+        grantable={grantablePermissions(actor)}
         roles={manageableRoles(actor).includes(u.role) ? manageableRoles(actor) : [u.role]}
         branches={branches}
       />

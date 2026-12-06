@@ -4,6 +4,7 @@ import { db } from "@/lib/db/client";
 import { manageableRoles } from "@/lib/permissions";
 import { PageHeader } from "@/components/ui";
 import { UserForm } from "@/features/users/components/user-form";
+import { grantablePermissions } from "@/features/users/rules";
 
 export const metadata: Metadata = { title: "Add user" };
 
@@ -13,7 +14,7 @@ export default async function NewUserPage() {
   return (
     <div className="max-w-3xl">
       <PageHeader title="Add user" back={{ href: "/admin/users", label: "Users & cashiers" }} />
-      <UserForm values={{ username: "", name: "", role: "CASHIER", isActive: true, branchIds: branches.length === 1 ? [branches[0].id] : [] }} roles={manageableRoles(actor)} branches={branches} />
+      <UserForm values={{ username: "", name: "", role: "CASHIER", isActive: true, branchIds: branches.length === 1 ? [branches[0].id] : [] }} roles={manageableRoles(actor)} branches={branches} grantable={grantablePermissions(actor)} />
     </div>
   );
 }

@@ -14,11 +14,23 @@ import { ReceiptPaper } from "@/features/printing/papers";
 import { PrintButtons } from "@/features/printing/smart-print";
 import { escpos, receiptLines, type ReceiptData } from "@/features/printing/receipt-text";
 import { METHOD_LABEL, NEW_PAYMENT_METHODS } from "@/lib/payment-methods";
+import { Dialog } from "@/components/ui/sheet-dialog";
+import { cancelTicketAction, createTicketAction, getTicketAction, openTicketsAction } from "@/features/orders/actions";
+import type { TicketView } from "@/features/orders/service";
+import { SendDialog, SentScreen, TicketsDialog, ticketNo } from "@/features/orders/components/ticket-ui";
 
 type Line = { id: string; item: TillItem; quantity: string; openPrice: string | null };
 type Saved = { lines: { itemKey: string; quantity: string; openPrice: string | null }[]; discount: BillDiscount; key: string; paying: boolean };
 type Settings = { taxPercent: number; rounding: RoundingRule; cashierMaxDiscountPercent: number; taxLabel: string };
-type Perms = { canApplyDiscount: boolean; canOverrideDiscount: boolean; canDeliver?: boolean };
+type Perms = {
+  canApplyDiscount: boolean;
+  canOverrideDiscount: boolean;
+  canDeliver?: boolean;
+  /** Billing and payments (cashier). Without it the till is the order taker's screen. */
+  canSell?: boolean;
+  /** Send orders to the cashier (order tickets). */
+  canTakeOrders?: boolean;
+};
 type Done = ({ kind: "online"; sale: SaleSummary } | { kind: "offline"; ref: string; total: string; change: string }) & { receipt: ReceiptData };
 /** Shop/branch/cashier details printed on bills and slips (from the server). */
 export type PrintInfo = {
@@ -106,6 +118,14 @@ export function Till({
   const [online, setOnline] = useState(true);
   const [restored, setRestored] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Order taker mode: no billing, the bill is sent to the cashier as an order ticket.
+  const canSell = perms.canSell !== false;
+  const orderMode = !canSell && !!perms.canTakeOrders;
+  const [ticket, setTicket] = useState<TicketView | null>(null);
+  const [tickets, setTickets] = useState<TicketView[]>([]);
+  const [showTickets, setShowTickets] = useState(false);
+  const [sendKind, setSendKind] = useState<"IN_STORE" | "DELIVERY" | null>(null);
+  const [sent, setSent] = useState<TicketView | null>(null);
 
   // ── Restore an unfinished bill after refresh / crash ──
   // Browser storage exists only after hydration, so restoring has to happen in an effect.
@@ -216,6 +236,61 @@ export function Till({
     };
   }, [refreshQueue, syncNow, loadCatalog]);
   /* eslint-enable react-hooks/set-state-in-effect */
+  // ── Waiting orders from order takers (cashier) ──
+  const refreshTickets = useCallback(async () => {
+    if (!canSell || !navigator.onLine) return;
+    try {
+      setTickets(await openTicketsAction());
+    } catch {
+      /* offline / server busy: keep the last list */
+    }
+  }, [canSell]);
+  useEffect(() => {
+    if (!canSell) return;
+    // Polling the server for new orders is an effect by nature.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refreshTickets();
+    const timer = window.setInterval(() => void refreshTickets(), 15_000);
+    const onFocus = () => void refreshTickets();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [canSell, refreshTickets]);
+  const openTicket = (t: TicketView) => {
+    if (lines.length && !ticket && !confirm(`Replace the current bill with order ${ticketNo(t.number)}?`)) return;
+    const mapped = t.lines.flatMap((l) => {
+      const item = byKey.get(l.variantId ? `${l.productId}:${l.variantId}` : l.productId);
+      return item ? [{ id: uuid(), item, quantity: l.quantity, openPrice: item.price === null ? l.openPrice : null }] : [];
+    });
+    setLines(mapped);
+    setDiscount(null);
+    setBillKey(uuid());
+    setTicket(t);
+    setShowTickets(false);
+    setMobileCart(true);
+    setNotice(
+      mapped.length < t.lines.length
+        ? { tone: "error", text: `Some items of order ${ticketNo(t.number)} are no longer on sale and were left out.` }
+        : { tone: "info", text: `Order ${ticketNo(t.number)} from ${t.createdBy} opened. Check it, then Print bill${t.kind === "DELIVERY" ? " or Deliver order" : ""}.` },
+    );
+  };
+  // /pos?ticket=… (from the Orders page) opens that order once the bill is restored.
+  const ticketParamDone = useRef(false);
+  useEffect(() => {
+    if (!restored || ticketParamDone.current || !canSell) return;
+    ticketParamDone.current = true;
+    const id = new URLSearchParams(window.location.search).get("ticket");
+    if (!id) return;
+    window.history.replaceState(null, "", "/pos");
+    void getTicketAction(id).then((t) => {
+      if (t && t.status === "OPEN") openTicket(t);
+      else setNotice({ tone: "error", text: "That order was already billed or cancelled." });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, canSell]);
+
   const pendingCount = queue.filter((q) => q.status === "pending").length;
   const failedCount = queue.length - pendingCount;
 
@@ -376,10 +451,12 @@ export function Till({
         setModal("discount");
       } else if (e.key === "F9" && lines.length && !goneCount) {
         e.preventDefault();
-        setModal("pay");
-      } else if (e.key === "F8" && lines.length && !goneCount && perms.canDeliver) {
+        if (canSell) setModal("pay");
+        else if (orderMode) setSendKind("IN_STORE");
+      } else if (e.key === "F8" && lines.length && !goneCount && (perms.canDeliver || orderMode)) {
         e.preventDefault();
-        setModal("deliver");
+        if (canSell) setModal("deliver");
+        else setSendKind("DELIVERY");
       } else if (e.key === "Escape") {
         setModal(null);
         setEditing(null);
@@ -387,7 +464,7 @@ export function Till({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [lines.length, config.canDiscount, goneCount, perms.canDeliver]);
+  }, [lines.length, config.canDiscount, goneCount, perms.canDeliver, canSell, orderMode]);
 
 
   const newBill = () => {
@@ -400,6 +477,10 @@ export function Till({
     setNotice(null);
     setModal(null);
     setMobileCart(false);
+    setTicket(null);
+    setSent(null);
+    setSendKind(null);
+    void refreshTickets();
     try {
       localStorage.removeItem(storageKey);
     } catch {}
@@ -408,6 +489,7 @@ export function Till({
 
   if (done) return <DoneScreen done={done} onNew={newBill} />;
   if (deliveryDone) return <DeliveryDone data={deliveryDone} onNew={newBill} />;
+  if (sent) return <SentScreen ticket={sent} info={printInfo} onNew={newBill} />;
   const ready = lines.length > 0 && goneCount === 0;
 
   return (
@@ -470,7 +552,21 @@ export function Till({
               </button>
             ))}
           </div>
-          <div className={`flex flex-wrap items-center gap-2 text-xs font-semibold ${online && queue.length === 0 ? "[@media(max-height:500px)]:hidden" : ""}`} aria-live="polite">
+          <div className={`flex flex-wrap items-center gap-2 text-xs font-semibold ${online && queue.length === 0 && tickets.length === 0 ? "[@media(max-height:500px)]:hidden" : ""}`} aria-live="polite">
+            {canSell && (
+              <button
+                type="button"
+                onClick={() => {
+                  void refreshTickets();
+                  setShowTickets(true);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 ${tickets.length ? "animate-pulse bg-amber-400 text-navy-950" : "bg-navy-100 text-navy-900"}`}
+                data-testid="waiting-orders"
+              >
+                🧾 Waiting orders: {tickets.length}
+              </button>
+            )}
+            {orderMode && <span className="rounded-full bg-sky-100 px-2.5 py-1 text-sky-900">Order taking · orders go to the cashier</span>}
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${online ? "bg-emerald-50 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
               <span aria-hidden className={`size-2 rounded-full ${online ? "bg-emerald-500" : "bg-amber-500"}`} />
               {online ? "Online" : "Offline — sales are kept on this device"}
@@ -500,7 +596,7 @@ export function Till({
           ) : filtered.length === 0 ? (
             <p className="p-6 text-center text-sm text-muted">Nothing matches.</p>
           ) : (
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            <ul className={`grid grid-cols-2 sm:grid-cols-3 ${orderMode ? "gap-3 xl:grid-cols-4 [&_button]:min-h-28 [&_button]:text-lg" : "gap-2 xl:grid-cols-4"}`}>
               {filtered.map((i) => (
                 <li key={i.key}>
                   <button
@@ -561,8 +657,26 @@ export function Till({
             </button>
           </div>
         </div>
+        {ticket && (
+          <div className="flex items-start justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm" data-testid="ticket-banner">
+            <span className="min-w-0">
+              <span className="font-bold text-amber-950">
+                Order {ticketNo(ticket.number)} · {ticket.kind === "DELIVERY" ? "Delivery" : "In-store"}
+              </span>
+              <span className="block truncate text-xs text-amber-900">
+                by {ticket.createdBy}
+                {ticket.customerName ? ` · ${ticket.customerName}` : ""}
+                {ticket.customerPhone ? ` · ${ticket.customerPhone}` : ""}
+              </span>
+              {ticket.note && <span className="block text-xs text-amber-900">Note: {ticket.note}</span>}
+            </span>
+            <button type="button" onClick={() => setTicket(null)} className="shrink-0 text-xs font-semibold text-amber-900 underline">
+              Unlink
+            </button>
+          </div>
+        )}
         <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
-          {lines.length === 0 && <li className="p-6 text-center text-sm text-muted">Scan or tap a product to start.</li>}
+          {lines.length === 0 && <li className="p-6 text-center text-sm text-muted">{orderMode ? "Tap products to build the order." : "Scan or tap a product to start."}</li>}
           {live.map((l, idx) => (
             <li key={l.id} className={`flex items-start gap-2 px-4 py-3 ${l.gone ? "bg-red-50" : ""}`}>
               <button
@@ -577,7 +691,30 @@ export function Till({
                   {formatQty(l.quantity)} {l.item.unitLabel} × {formatRs(l.item.price ?? l.openPrice ?? "0")}
                 </span>
               </button>
-              <span className="font-bold tabular-nums">{formatRs(totals.lineTotals[idx])}</span>
+              <span className="flex flex-col items-end gap-1">
+                <span className="font-bold tabular-nums">{formatRs(totals.lineTotals[idx])}</span>
+                {!l.item.allowDecimal && !l.gone && (
+                  <span className="flex items-center gap-1" aria-label={`Quantity of ${l.item.name}`}>
+                    <button
+                      type="button"
+                      aria-label={`One less ${l.item.name}`}
+                      onClick={() => changeBill(() => setLines((ls) => ls.flatMap((x) => (x.id !== l.id ? [x] : d(x.quantity).lessThanOrEqualTo(1) ? [] : [{ ...x, quantity: d(x.quantity).minus(1).toFixed(3) }]))))}
+                      className="grid size-9 place-items-center rounded-lg border border-line text-lg font-bold text-navy-900 active:bg-navy-100"
+                    >
+                      −
+                    </button>
+                    <span className="min-w-6 text-center text-sm font-bold tabular-nums">{formatQty(l.quantity)}</span>
+                    <button
+                      type="button"
+                      aria-label={`One more ${l.item.name}`}
+                      onClick={() => changeBill(() => setLines((ls) => ls.map((x) => (x.id === l.id ? { ...x, quantity: d(x.quantity).plus(1).toFixed(3) } : x))))}
+                      className="grid size-9 place-items-center rounded-lg border border-line text-lg font-bold text-navy-900 active:bg-navy-100"
+                    >
+                      +
+                    </button>
+                  </span>
+                )}
+              </span>
               <button type="button" aria-label={`Remove ${l.item.name}`} onClick={() => changeBill(() => setLines((ls) => ls.filter((x) => x.id !== l.id)))} className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-red-50 hover:text-brand-red lg:size-8">
                 ✕
               </button>
@@ -595,6 +732,28 @@ export function Till({
           </div>
         </div>
         <div className="space-y-2 border-t border-line p-3">
+          {orderMode ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => setSendKind("IN_STORE")}
+                className="flex h-16 flex-col items-center justify-center rounded-xl bg-brand-red px-2 text-white shadow-md shadow-brand-red/20 hover:bg-brand-red-dark disabled:opacity-40"
+              >
+                <span className="text-lg leading-tight font-extrabold">Send order</span>
+                <span className="text-[11px] leading-tight font-semibold opacity-85">In-store · to cashier</span>
+              </button>
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => setSendKind("DELIVERY")}
+                className="flex h-16 flex-col items-center justify-center rounded-xl bg-navy-900 px-2 text-white shadow-md shadow-navy-900/20 hover:bg-navy-800 disabled:opacity-40"
+              >
+                <span className="text-lg leading-tight font-extrabold">Delivery order</span>
+                <span className="text-[11px] leading-tight font-semibold opacity-85">Customer details · to cashier</span>
+              </button>
+            </div>
+          ) : (
           <div className={`grid gap-2 ${perms.canDeliver ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
               type="button"
@@ -617,6 +776,8 @@ export function Till({
               </button>
             )}
           </div>
+          )}
+          {!orderMode && (
           <button
             type="button"
             disabled={!lines.length || !config.canDiscount}
@@ -626,10 +787,54 @@ export function Till({
           >
             Discount{totals.discount.greaterThan(0) ? ` (−${formatRs(totals.discount)})` : ""}
           </button>
+          )}
         </div>
       </section>
 
 
+      {showTickets && (
+        <TicketsDialog
+          tickets={tickets}
+          onOpen={openTicket}
+          onCancel={async (t) => {
+            const r = await cancelTicketAction(t.id);
+            if (!r.ok) setNotice({ tone: "error", text: r.error });
+            void refreshTickets();
+          }}
+          onClose={() => setShowTickets(false)}
+        />
+      )}
+      {sendKind && (
+        <SendDialog
+          kind={sendKind}
+          total={totals.grandTotal.toFixed(2)}
+          count={itemCount}
+          onClose={() => setSendKind(null)}
+          onSend={async (c) => {
+            let r;
+            try {
+              r = await createTicketAction({
+                idempotencyKey: billKey,
+                kind: c.kind,
+                lines: live.map((l) => ({ productId: l.item.productId, variantId: l.item.variantId, quantity: l.quantity, openPrice: l.item.price === null ? l.openPrice : null })),
+                customerName: c.customerName || undefined,
+                customerPhone: c.customerPhone || undefined,
+                address: c.kind === "DELIVERY" ? c.address || undefined : undefined,
+                note: c.note || undefined,
+              });
+            } catch {
+              return { error: "Not sent — the server could not be reached. Check the internet and press Send again (it will not be sent twice)." };
+            }
+            if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };
+            try {
+              localStorage.removeItem(storageKey);
+            } catch {}
+            setSendKind(null);
+            setSent(r.ticket);
+            return null;
+          }}
+        />
+      )}
       {showQueue && <QueueDialog queue={queue} online={online} syncing={syncing} onSync={() => void syncNow(true)} onClose={() => setShowQueue(false)} />}
 
       {editing && (
@@ -670,7 +875,9 @@ export function Till({
             lines: live.map((l) => ({ productId: l.item.productId, variantId: l.item.variantId, quantity: l.quantity, openPrice: l.item.price === null ? l.openPrice : null })),
             discount,
             expectedTotal: totals.grandTotal.toFixed(2),
+            ...(ticket && { ticketId: ticket.id }),
           }}
+          prefill={ticket ?? undefined}
           onSaved={(data) => {
             try {
               localStorage.removeItem(storageKey);
@@ -691,6 +898,7 @@ export function Till({
           onClose={() => setModal(null)}
           onConfirm={async (payments) => {
             if (!navigator.onLine) {
+              if (ticket) return "Billing a waiting order needs internet. Check the connection and press Confirm again.";
               await saveOffline(payments);
               return null;
             }
@@ -703,8 +911,10 @@ export function Till({
               discount,
               payments,
               expectedTotal: totals.grandTotal.toFixed(2),
+              ...(ticket && { ticketId: ticket.id }),
               });
             } catch {
+              if (ticket) return "No answer from the server. Check the internet and press Confirm again — the bill will not be saved twice.";
               // No answer from the server (connection dropped). Keep the sale on the device; the
               // server is idempotent on this bill's id, so if it was in fact saved it is not saved twice.
               await saveOffline(payments);
@@ -732,22 +942,6 @@ function Row({ label, value }: { label: string; value: Decimal }) {
     <div className="flex justify-between text-muted">
       <span>{label}</span>
       <span className="tabular-nums">{formatRs(value)}</span>
-    </div>
-  );
-}
-
-function Dialog({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/50 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-navy-900">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full hover:bg-navy-100">
-            ✕
-          </button>
-        </div>
-        {children}
-      </div>
     </div>
   );
 }

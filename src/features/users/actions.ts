@@ -11,13 +11,14 @@ import { writeAudit } from "@/lib/audit";
 import { manageableRoles, type Role } from "@/lib/permissions";
 import { passwordSchema, usernameSchema } from "@/lib/validation/auth";
 import { fieldErrorsFrom, type FormState } from "@/lib/form-state";
-import { canManageUser } from "./rules";
+import { canManageUser, permissionChanges } from "./rules";
 
 const userSchema = z.object({
   id: z.string().optional(),
   username: usernameSchema,
   name: z.string().trim().min(2, "Enter the full name").max(80),
-  role: z.enum(["SUPER_ADMIN", "BRANCH_MANAGER", "CASHIER", "AUDITOR"]),
+  role: z.enum(["SUPER_ADMIN", "BRANCH_MANAGER", "CASHIER", "AUDITOR", "ORDER_TAKER"]),
+  perms: z.array(z.string()).max(40),
   isActive: z.boolean(),
   branchIds: z.array(z.string()).max(50),
   password: z.string().optional(),
@@ -33,6 +34,7 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
     isActive: fd.get("isActive") === "on",
     branchIds: fd.getAll("branchIds").map(String),
     password: String(fd.get("password") ?? "") || undefined,
+    perms: fd.getAll("perms").map(String),
   });
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fieldErrors: fieldErrorsFrom(parsed.error) };
   const d = parsed.data;
@@ -42,7 +44,7 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
   // Only branches the actor manages (Super Admin: all active branches) can be assigned.
   const allowedBranches = new Set(actor.branchIds);
   if (d.branchIds.some((b) => !allowedBranches.has(b))) fieldErrors.branchIds = "You can only assign your own branches";
-  if ((d.role === "CASHIER" || d.role === "BRANCH_MANAGER") && d.branchIds.length === 0) fieldErrors.branchIds = "Assign at least one branch";
+  if ((d.role === "CASHIER" || d.role === "BRANCH_MANAGER" || d.role === "ORDER_TAKER") && d.branchIds.length === 0) fieldErrors.branchIds = "Assign at least one branch";
 
   const taken = await db.user.findFirst({ where: { username: d.username, NOT: d.id ? { id: d.id } : undefined }, select: { id: true } });
   if (taken) fieldErrors.username = "This username is already used";
@@ -55,6 +57,11 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
     if (!p.success) fieldErrors.password = p.error.issues[0]?.message ?? "Invalid password";
   }
   if (Object.keys(fieldErrors).length) return { error: "Please fix the highlighted fields.", fieldErrors };
+
+  // Per-user permissions: stored as changes against the role. Nobody can hand out what they do not have.
+  const previous = d.id ? await db.user.findUnique({ where: { id: d.id }, select: { role: true, grantedPermissions: true, revokedPermissions: true } }) : null;
+  const perm = permissionChanges(actor, d.role as Role, d.perms, previous && previous.role === d.role ? previous : null);
+  if (!perm.ok) return { error: perm.error };
 
   if (d.id) {
     const target = await db.user.findUnique({ where: { id: d.id }, include: { branches: true } });
@@ -76,13 +83,15 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
           name: d.name,
           role: d.role,
           isActive: d.isActive,
+          grantedPermissions: perm.grants,
+          revokedPermissions: perm.revokes,
           ...(d.password && { passwordHash: await hashPassword(d.password), mustChangePassword: true, failedLogins: 0, lockedUntil: null }),
         },
       });
       await tx.userBranch.deleteMany({ where: { userId: d.id! } });
       if (branchIds.length) await tx.userBranch.createMany({ data: branchIds.map((branchId) => ({ userId: d.id!, branchId })) });
       await writeAudit(
-        { actorId: actor.id, action: d.password ? "user.update_password_reset" : "user.update", entityType: "User", entityId: d.id, metadata: { role: d.role, active: d.isActive, branches: branchIds.length } },
+        { actorId: actor.id, action: d.password ? "user.update_password_reset" : "user.update", entityType: "User", entityId: d.id, metadata: { role: d.role, active: d.isActive, branches: branchIds.length, granted: perm.grants, revoked: perm.revokes } },
         tx,
       );
     });
@@ -101,12 +110,14 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
         name: d.name,
         role: d.role,
         isActive: d.isActive,
+        grantedPermissions: perm.grants,
+        revokedPermissions: perm.revokes,
         passwordHash: await hashPassword(d.password!),
         mustChangePassword: true,
         branches: { create: d.branchIds.map((branchId) => ({ branchId })) },
       },
     });
-    await writeAudit({ actorId: actor.id, action: "user.create", entityType: "User", entityId: u.id, metadata: { role: d.role, branches: d.branchIds.length } }, tx);
+    await writeAudit({ actorId: actor.id, action: "user.create", entityType: "User", entityId: u.id, metadata: { role: d.role, branches: d.branchIds.length, granted: perm.grants, revoked: perm.revokes } }, tx);
     return u;
   });
   revalidatePath("/admin/users");

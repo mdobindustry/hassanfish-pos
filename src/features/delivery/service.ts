@@ -6,6 +6,7 @@ import { d } from "@/lib/calculations/money";
 import { priceBill } from "@/features/billing/price-bill";
 import { applyMovements, soldLines } from "@/features/inventory/ledger";
 import { collectAmount } from "./fare";
+import { claimTicket } from "@/features/orders/service";
 import { createDeliverySchema, DELIVERY_STATUS, PAY_STATUS, locationUrl } from "./schema";
 
 export type DeliveryResult = { ok: true; order: { id: string; orderNo: string; grandTotal: string; deliveryFare: string; collectAmount: string; duplicate?: boolean } } | { ok: false; error: string; pricesChanged?: boolean; fieldErrors?: Record<string, string> };
@@ -88,6 +89,7 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
         },
       });
       await applyMovements(tx, { branchId, actorId: actor.id, type: "DELIVERY", deliveryOrderId: row.id }, soldLines(lines, -1));
+      if (o.ticketId) await claimTicket(tx, o.ticketId, branchId, actor.id, { deliveryOrderId: row.id });
       await tx.auditLog.create({
         data: { actorId: actor.id, action: "delivery.create", entityType: "DeliveryOrder", entityId: row.id, branchId, metadata: { orderNo, total: row.grandTotal.toFixed(2), deliveryFare: fare.toFixed(2), collect: collect.toFixed(2), service: c.service, paymentStatus: c.paymentStatus } },
       });
@@ -100,6 +102,7 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
       if (row && row.createdById === actor.id) return { ok: true, order: { id: row.id, orderNo: row.orderNo, grandTotal: row.grandTotal.toFixed(2), deliveryFare: row.deliveryFare.toFixed(2), collectAmount: row.collectAmount.toFixed(2), duplicate: true } };
     }
     if (e instanceof Error && e.message === "BRANCH_NOT_ACTIVE") return { ok: false, error: "This branch is not active." };
+    if (e instanceof Error && e.message === "TICKET_TAKEN") return { ok: false, error: "This order was already billed (or cancelled) on another till. Nothing was saved." };
     throw e;
   }
 }
