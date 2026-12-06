@@ -12,7 +12,7 @@ const ROLE_HINT: Record<Role, string> = {
   SUPER_ADMIN: "Everything: all branches, users, products, stock, reports, hotel accounts and settings.",
   BRANCH_MANAGER: "Branch dashboard: sales, stock, reports and hotel orders of their branches; manages cashiers and order takers.",
   CASHIER: "Till only: billing, payments, delivery orders and printing. No admin dashboard.",
-  ORDER_TAKER: "Simple order screen: picks products, enters customer details and sends the order to the cashier. No money handling unless allowed below.",
+  ORDER_TAKER: "Takes phone / WhatsApp / counter orders on one screen: picks products, records the payment and prints the bill or delivery slip. Untick “Billing & payments” below to send orders to a cashier instead.",
   AUDITOR: "Read-only: reports, sales, stock, accounts and audit log.",
 };
 

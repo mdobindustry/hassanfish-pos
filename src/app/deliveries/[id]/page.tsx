@@ -98,7 +98,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
         <div className="space-y-5">
           <section className="rounded-2xl border border-line bg-white p-5">
             <dl className="grid gap-x-6 sm:grid-cols-2">
-              <Item k="Customer">{o.customerName}</Item>
+              <Item k="Customer">{o.customerName || "—"}</Item>
               <Item k="Phone">
                 <a href={`tel:${o.customerPhone.replace(/[^\d+]/g, "")}`} className="font-semibold text-navy-900 underline">{o.customerPhone}</a>{" "}
                 <a href={waLink(o.customerPhone)} target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-700 underline">WhatsApp</a>
@@ -131,7 +131,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
                 </div>
               )}
               <div className="sm:col-span-2">
-                <Item k="Delivery address">{o.address}</Item>
+                <Item k="Delivery address">{o.address || "— (not given)"}</Item>
               </div>
               <div className="sm:col-span-2">
                 <Item k="Location">

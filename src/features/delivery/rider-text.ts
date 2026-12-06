@@ -10,7 +10,7 @@ export function riderText(o: { orderNo: string; storeName: string; branchName: s
   return [
     `Order ${o.orderNo} — ${o.storeName}`,
     `PICKUP: ${o.branchName}${o.pickupAddress ? `, ${o.pickupAddress}` : ""}${o.pickupLocationUrl ? `\n${o.pickupLocationUrl}` : ""}`,
-    `DROP: ${o.customerName}, ${o.address}${o.locationUrl ? `\n${o.locationUrl}` : ""}`,
+    `DROP: ${[o.customerName, o.address].filter(Boolean).join(", ") || "call the customer"}${o.locationUrl ? `\n${o.locationUrl}` : ""}`,
     `Phone: ${o.customerPhone}${o.receiverPhone ? ` / receiver ${o.receiverPhone}` : ""}`,
     ...(o.riderName || o.riderPhone || o.riderVehicle ? [`Rider: ${[o.riderName, o.riderPhone, o.riderVehicle && `Bike ${o.riderVehicle}`].filter(Boolean).join(" · ")}`] : []),
     pay,

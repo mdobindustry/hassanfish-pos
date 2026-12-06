@@ -106,10 +106,10 @@ export function SlipPaper({ data: s, mm }: { data: SlipData; mm: 58 | 80 }) {
       )}
       <Rule />
       <div style={{ fontWeight: 700 }}>DELIVER TO</div>
-      <div style={{ fontWeight: 700, fontSize: "1.1em" }}>{s.customerName}</div>
-      <div>Phone: {s.customerPhone}</div>
+      {s.customerName && <div style={{ fontWeight: 700, fontSize: "1.1em" }}>{s.customerName}</div>}
+      <div style={{ fontWeight: s.customerName ? undefined : 700 }}>Phone: {s.customerPhone}</div>
       {s.receiverPhone && <div>Receiver: {s.receiverPhone}</div>}
-      <div style={{ marginTop: 2 }}>{s.address}</div>
+      {s.address && <div style={{ marginTop: 2 }}>{s.address}</div>}
       {s.locationUrl && (
         <>
           <QrImage text={s.locationUrl} />

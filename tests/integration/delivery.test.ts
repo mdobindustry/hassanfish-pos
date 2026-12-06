@@ -68,12 +68,16 @@ describe("delivery orders", () => {
   });
 
   it("validates customer details and location links", async () => {
-    for (const bad of [{ customerName: "" }, { customerPhone: "abc" }, { address: "x" }, { locationUrl: "javascript:alert(1)" }, { locationUrl: "maps.google.com" }, { service: "OTHER" }, { riderPhone: "12" }]) {
+    for (const bad of [{ customerPhone: "" }, { customerPhone: "abc" }, { locationUrl: "javascript:alert(1)" }, { locationUrl: "maps.google.com" }, { service: "OTHER" }, { riderPhone: "12" }]) {
       const r = await createDeliveryOrder(cashier, ids.lhr, order({}, bad));
       expect(r.ok, JSON.stringify(bad)).toBe(false);
     }
     const ok = await createDeliveryOrder(cashier, ids.lhr, order({}, { service: "OTHER", serviceOther: "Careem Box", locationUrl: "", receiverPhone: "+92 321 7654321" }));
     expect(ok.ok).toBe(true);
+    // Name, address and map link are optional: a phone number is enough for a quick phone / WhatsApp order
+    const quick = await createDeliveryOrder(cashier, ids.lhr, order({}, { customerName: "", address: "", locationUrl: "" }));
+    expect(quick.ok).toBe(true);
+    if (quick.ok) expect(await db.deliveryOrder.findUniqueOrThrow({ where: { id: quick.order.id } })).toMatchObject({ customerName: "", address: "", locationUrl: null, customerPhone: "0300 1234567" });
   });
 
   it("branch scope: another branch's cashier and auditors cannot create; discount rules apply", async () => {

@@ -38,11 +38,15 @@ describe("permissions", () => {
     expect(canManageUser(admin, { role: "SUPER_ADMIN", branchIds: [] })).toBe(true);
   });
 
-  it("order takers only take orders: no billing, money, admin or accounts", () => {
+  it("order takers complete the whole order on one screen (bill, delivery, print) but get no admin, money-out or accounts", () => {
     const taker: Actor = { id: "t", role: "ORDER_TAKER", branchIds: ["lhr"] };
     expect(can(taker, "order.take", { branchId: "lhr" })).toBe(true);
     expect(can(taker, "order.take", { branchId: "fsd" })).toBe(false);
-    for (const p of ["pos.sell", "sales.view", "sales.void", "delivery.create", "admin.view", "accounts.view", "accounts.order", "accounts.payment"] as const) expect(can(taker, p, { branchId: "lhr" })).toBe(false);
+    for (const p of ["pos.sell", "delivery.create", "delivery.view", "receipt.reprint", "sales.view"] as const) expect(can(taker, p, { branchId: "lhr" })).toBe(true);
+    expect(can(taker, "pos.sell", { branchId: "fsd" })).toBe(false);
+    for (const p of ["sales.void", "sales.refund", "discount.apply", "delivery.update", "admin.view", "accounts.view", "accounts.order", "accounts.payment"] as const) expect(can(taker, p, { branchId: "lhr" })).toBe(false);
+    // Ticket-only mode (orders go to a cashier) is still available by revoking billing for a user
+    expect(can({ ...taker, revokes: ["pos.sell"] }, "pos.sell", { branchId: "lhr" })).toBe(false);
     expect(homePath(taker, true)).toBe("/pos");
     expect(homePath(cashier, true)).toBe("/pos");
     expect(homePath(cashier, false)).toBe("/branch");
@@ -57,8 +61,8 @@ describe("permissions", () => {
     expect(can(c2, "accounts.view")).toBe(true);
     expect(can(c2, "discount.apply")).toBe(false);
     expect(can(c2, "pos.sell", { branchId: "fsd" })).toBe(false); // branch scope still applies
-    const t2: Actor = { id: "t", role: "ORDER_TAKER", branchIds: ["lhr"], grants: ["pos.sell"] };
-    expect(can(t2, "pos.sell", { branchId: "lhr" })).toBe(true);
+    const t2: Actor = { id: "t", role: "ORDER_TAKER", branchIds: ["lhr"], grants: ["discount.apply"] };
+    expect(can(t2, "discount.apply", { branchId: "lhr" })).toBe(true);
     // A permission that is not adjustable cannot be granted per user
     expect(can({ ...cashier, grants: ["user.manage", "settings.manage"] }, "user.manage")).toBe(false);
     expect(can({ ...admin, revokes: ["pos.sell"] }, "pos.sell", { branchId: "lhr" })).toBe(true);

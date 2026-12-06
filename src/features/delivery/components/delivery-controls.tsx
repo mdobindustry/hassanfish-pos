@@ -52,7 +52,7 @@ export function DeliveryControls({ order, slip, riderText, canUpdate }: { order:
   return (
     <div className="space-y-4">
       <section className="rounded-2xl border border-line bg-white p-4">
-        <PrintButtons label="Print rider slip" node={(mm) => <SlipPaper data={slip} mm={mm} />} bytes={(w, cut) => escpos(slipLines(slip, w), { cut })} onPrinted={() => void slipPrintedAction(order.id)} />
+        <PrintButtons label="Reprint slip" node={(mm) => <SlipPaper data={slip} mm={mm} />} bytes={(w, cut) => escpos(slipLines(slip, w), { cut })} onPrinted={() => void slipPrintedAction(order.id)} />
         <button
           type="button"
           onClick={async () => {

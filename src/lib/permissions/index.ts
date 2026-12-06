@@ -99,7 +99,9 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   ]),
   CASHIER: new Set<Permission>(["pos.sell", "sales.view", "discount.apply", "receipt.reprint", "delivery.create", "delivery.view", "delivery.update", "stock.view"]),
   AUDITOR: new Set<Permission>(["sales.view", "reports.view", "audit.view", "admin.view", "delivery.view", "stock.view", "accounts.view"]),
-  ORDER_TAKER: new Set<Permission>(["order.take"]),
+  // One-screen workflow: the order taker takes the order, records the payment and prints the bill / rider slip
+  // themselves. Revoke "Billing & payments" (pos.sell) for a user who should only send orders to a cashier.
+  ORDER_TAKER: new Set<Permission>(["order.take", "pos.sell", "sales.view", "receipt.reprint", "delivery.create", "delivery.view"]),
 };
 
 /** Permissions limited to the user's assigned branches (unless Super Admin). */
@@ -129,7 +131,7 @@ const BRANCH_SCOPED = new Set<Permission>([
  */
 export const ADJUSTABLE: readonly { perm: Permission; label: string; hint: string }[] = [
   { perm: "pos.sell", label: "Billing & payments", hint: "Print bills, take payments, deliver orders at the till" },
-  { perm: "order.take", label: "Take orders", hint: "Send orders to the cashier (order tickets)" },
+  { perm: "order.take", label: "Take orders", hint: "Without billing: orders go to a cashier (order tickets)" },
   { perm: "discount.apply", label: "Give discounts", hint: "Up to the limit in Settings" },
   { perm: "receipt.reprint", label: "Reprint bills", hint: "" },
   { perm: "sales.view", label: "See bills", hint: "Cashiers: own bills only" },

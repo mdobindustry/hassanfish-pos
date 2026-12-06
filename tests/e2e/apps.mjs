@@ -88,7 +88,7 @@ await step("phone-size app: sign in, sell; the admin on the web sees the same sa
   await app.click("button:has-text('Chicken Nuggets')");
   await app.locator("button", { hasText: "1 item(s)" }).click();
   await app.locator("section[aria-label='Current bill'] button", { hasText: "Print bill" }).click();
-  await app.click("button:has-text('Confirm & print bill')");
+  await app.click("button:has-text('Save & Print')");
   await app.waitForSelector("text=Sale saved");
   const web = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   pages.push(web);

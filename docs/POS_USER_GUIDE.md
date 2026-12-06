@@ -15,7 +15,7 @@
    - **Split payment** adds a second method.
    - The change is shown in large letters.
    - Card, bank and wallet payments are recorded as the customer tells you; they are not checked electronically.
-   - Press **Confirm & print bill**. The sale is saved and the bill prints at once. No delivery form appears.
+   - Press **Save & Print**. The sale is saved and the bill prints at once. No delivery form appears.
    - If you see *"Not saved — the server could not be reached"*, check the internet and press it again. The same bill is **never saved twice**.
 6. **New bill:** press Enter or tap **New bill**.
 
@@ -33,8 +33,8 @@ Good to know:
 - With the phone sideways, the bottom tabs hide to make room. Use ☰ at the top instead.
 
 ## Printing the bill
-- The bill prints automatically after **Confirm & print bill**. It uses the printer set up under **Printer** in the top bar: Bluetooth, USB (direct) or the system printer. If the direct printer cannot be reached, the print window opens instead. See `PRINTER_SETUP.md`.
-- **Print again:** prints another copy.
+- The bill prints automatically after **Save & Print**. It uses the printer set up under **Printer** in the top bar: Bluetooth, USB (direct) or the system printer. If the direct printer cannot be reached, the print window opens instead. See `PRINTER_SETUP.md`.
+- **Reprint bill:** prints another copy (no new sale, no stock change).
 - **Choose printer…:** always opens the print dialog.
 - **View bill:** opens the saved bill. You can print it again from there.
 
@@ -42,38 +42,28 @@ Good to know:
 Delivery starts on the same billing screen, so the items are never typed twice. There is no link to the courier apps: book the ride in the app yourself, then record it here.
 
 1. Add the items and quantities as on any bill.
-2. Tap **Deliver order** (F8). The delivery form opens. Fill in:
-   - **Customer:**
-     - name and phone
-     - receiver phone, if someone else receives the order
-     - full delivery address
-     - Google Maps location link that the customer shared
-   - **Rider:**
-     - service: inDrive, Bykea, Yango or Other
-     - rider name if known
-     - rider phone
-     - **bike / vehicle number**
-   - **Shop pickup:** the shop address and Google Maps link fill in automatically. Change them only if the rider collects from somewhere else.
-   - **Payment:** choose how the customer pays, then type the **delivery fare** (0 if there is none):
-     - **Cash on delivery:** the rider collects the order **and** the fare. Example: order Rs 2,500 + fare Rs 200 = **Rs 2,700 to collect**.
-     - **Bank transfer / EasyPaisa / JazzCash** (paid in advance) or **Cash at shop:** the products are already paid, so the rider collects **only the fare**. Example: order Rs 2,500 already paid, fare Rs 200 → **Rs 200 to collect**.
-     - The form shows the amount to collect as you type.
-     - optional note
-3. **Next: review.** Check every detail. **← Edit** goes back without losing anything.
-4. **Confirm & print slip.** The order is saved with a number like `LHR-D00001` and the **rider slip prints at once**. It shows:
-   - shop name and pickup location
-   - rider name, phone and **bike number**
-   - customer name, phones and address
-   - QR code and link for the map
-   - all items and the product amount
-   - **Cash on delivery:** product amount, delivery fare, **total to collect**, "Payment: Cash on Delivery", "Status: UNPAID"
-   - **Paid in advance:** product amount marked **(ALREADY PAID)**, the method, "Status: PAID", the delivery fare and **COLLECT ONLY** the fare
-5. On the next screen:
-   - **Print rider slip** prints the slip again.
+2. Tap **Deliver order** (F8). One short form opens. Only the **customer phone** and the **payment** must be filled in; everything else is optional:
+   - **Customer:** phone; name, address and Google Maps link only if you have them.
+   - **Delivery:** service (inDrive, Bykea, Yango or Other) and the **delivery fare** (leave empty for 0).
+   - **Payment** (choose one):
+     - **Cash received**, **Bank transfer received** or **EasyPaisa / JazzCash received**: the products are already paid, so the rider collects **only the fare**. Example: order Rs 2,500 paid by bank transfer, fare Rs 200 → **Rs 200 to collect**.
+     - **Cash on delivery (COD)**: the products are unpaid; the rider collects the order **and** the fare. Example: Rs 2,500 + fare Rs 200 = **Rs 2,700 to collect**.
+     - The box under the buttons shows the product total, fare, Paid / COD and the amount the rider collects.
+   - **Rider & extra details (optional):** rider name, rider phone, bike number, receiver phone, note.
+   - **Pickup:** filled in automatically from **Admin → Settings → Delivery pickup location** (or the branch's address and link).
+3. **Save & Print Order.** The order is saved once (pressing it again, or a retry after a network error, never makes a second order or takes stock twice), the stock is deducted and the **rider slip prints at once**. The slip shows:
+   - order number, date and time, service
+   - shop pickup location (+ map link)
+   - customer phone, and name / address / map QR only if given
+   - items and quantities, **product total**, delivery fare
+   - payment method and status (**PAID** or **COD - UNPAID**)
+   - the amount to collect in a box: **COLLECT Rs 2,700** (COD) or **COLLECT ONLY Rs 200** (paid in advance) or **NOTHING TO COLLECT**
+4. On the next screen:
+   - **Reprint slip** prints another copy. It never creates a new order or changes stock.
    - **Print customer bill** prints a normal invoice for the customer, separate from the slip.
    - **Copy details for rider** copies the details, including the pickup link and bike number, for WhatsApp or the ride app.
    - **View order** opens the order.
-6. Later, open the order from **Delivery** in the top bar:
+5. Later, open the order from **Delivery** in the top bar:
    - **Handed to rider** → **Delivered**, or **Cancel**
    - cash on delivery: tap **Cash received** when the rider hands in the cash. Orders paid in advance cannot be switched to cash on delivery, so the customer is never charged twice.
    - add or correct the rider, phone or bike number
@@ -81,8 +71,9 @@ Delivery starts on the same billing screen, so the items are never typed twice. 
 
 Delivery orders need internet to save. Every order is saved automatically in **Admin → Delivery orders**.
 
-### Shop pickup location (manager)
-**Branch** in the top bar → paste the shop's Google Maps link (or tap *Use my current location* while standing in the shop) → **Save**. Riders get this link in the copied details.
+### Shop pickup location
+- **Admin → Settings → Delivery pickup location:** type the shop pickup address and paste the shop's Google Maps link once. Both print on every delivery slip.
+- If Settings is left empty, the slip uses the branch name and address, and the branch link that a manager saves under **Branch** in the top bar (paste the link or tap *Use my current location* in the shop).
 
 ### Admin
 **Admin → Delivery orders** lists every order, with rider and bike number, and filters for date, branch, service, status and payment. The search also finds a bike number. The page also shows the totals, and how much is not yet paid. Open an order to see the full details or reprint the slip.
@@ -248,19 +239,21 @@ Only the **Super Admin** can edit a saved bill.
 | **Super Admin** | Till (or dashboard) | Everything, every branch. |
 | **Branch Manager** | Till of their branch | Sell, edit/void bills, stock, reports, hotel accounts (orders and payments) for their branches; add cashiers and order takers. |
 | **Cashier** | Till | Bill, take payment (cash/COD), delivery orders, print bills and slips, bill the waiting orders, own recent bills. **No admin dashboard.** |
-| **Order Taker** | Simple order screen | Pick products, send the order to the cashier (in-store or delivery), print an order slip, see own orders. **No billing, money, admin or accounts.** |
+| **Order Taker** | Till | One-screen workflow: take phone / WhatsApp / counter orders, record the payment, **Save & Print** the bill or delivery slip, reprint, see own bills and delivery orders. **No discounts, cancelling, refunds, admin or accounts.** Untick **Billing & payments** for a person who should only send orders to a cashier (see below). |
 | **Auditor / Accountant** | Dashboard | Read-only: sales, reports, stock, accounts. |
 
 **Adding a user:** Admin → Users & cashiers → **Add user**. Choose the role: the **Permissions** list ticks that role's defaults. Tick or untick boxes for this one person (a blue **changed** badge marks a difference from the role). A manager can only give permissions they hold themselves. The user list shows **Custom permissions** for such users.
 
 Permissions are checked by the server on every action and every page, not only by hiding buttons. A change takes effect on the user's next click; there is no need to sign them out.
 
-## Order taker → cashier
+## Order taker → cashier (optional)
+
+Only for order takers whose **Billing & payments** permission is switched off (Admin → Users → the person → untick the box). By default an order taker bills and prints directly, as above.
 
 **Order taker (phone or tablet):**
 1. Sign in. The order screen opens with large product buttons and categories.
 2. Tap products; use **+ / −** for packets and pieces, or tap a line to type a weight.
-3. Tap **Send order** (customer in the shop) or **Delivery order** (name, phone and address are required).
+3. Tap **Send order** (customer in the shop) or **Delivery order** (phone required; name and address optional).
 4. A big order number appears (e.g. **#0007**). Tap **Print order slip** if needed, then **New order**.
 5. **My orders** shows each order as *Waiting*, *Billed* (with the receipt number) or *Cancelled*.
 

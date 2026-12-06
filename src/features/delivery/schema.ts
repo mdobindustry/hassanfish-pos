@@ -35,10 +35,12 @@ export const locationUrl = z
 
 export const customerSchema = z
   .object({
-    customerName: z.string().trim().min(2, "Enter the customer's name").max(80),
+    /** Optional — many phone / WhatsApp orders have only a number. */
+    customerName: z.string().trim().max(80, "Name is too long").default(""),
     customerPhone: phone,
     receiverPhone: z.union([z.literal(""), phone]).default(""),
-    address: z.string().trim().min(5, "Enter the delivery address").max(300),
+    /** Optional — the rider can call the customer or use the map link. */
+    address: z.string().trim().max(300, "Address is too long").default(""),
     locationUrl: locationUrl.default(""),
     service: z.enum(SERVICES),
     serviceOther: z.string().trim().max(40).default(""),

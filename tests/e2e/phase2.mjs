@@ -139,7 +139,7 @@ await step("connection drops after the server saved: kept on the device, then sy
     }
     return route.continue();
   });
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Sale saved on this device");
   ok((await till.locator("[role=status]").innerText()).includes("Change: Rs 2,700"), "change");
   await till.unroute("**/pos");
@@ -175,7 +175,7 @@ await step("open-price item asks for weight and price; variant priced separately
 await step("price changed in admin while the bill is open → sale refused, till refreshes", async () => {
   await sql(`UPDATE "ProductVariant" SET price = 999 WHERE name = 'Pack of 12'`);
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Prices were updated");
   await till.click("[role=dialog] button[aria-label=Close]");
   await till.waitForTimeout(1500);
@@ -189,7 +189,7 @@ await step("offline: status shown, sale kept on the device, synced when back onl
   await till.evaluate(() => window.dispatchEvent(new Event("offline")));
   await till.waitForSelector("text=Offline — sales are kept on this device");
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-  await till.click("button:has-text('Save offline & print bill')");
+  await till.click("button:has-text('Save offline & Print')");
   await till.waitForSelector("text=Sale saved on this device");
   await till.click("button:has-text('New bill')");
   await till.waitForSelector("text=1 not synced");
@@ -208,7 +208,7 @@ await step("split payment: JazzCash + cash", async () => {
   await till.click("button:has-text('+ Split payment')");
   await till.locator("[role=dialog] input[aria-label=Amount]").nth(1).fill("200");
   ok((await till.locator("[role=dialog]").innerText()).includes("Rs 50"), "change 50");
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Change: Rs 50");
 });
 

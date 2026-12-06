@@ -91,7 +91,7 @@ describe("rider slip payment section", () => {
   const base = { storeName: "Hassan Fish Store", branchName: "Lahore", orderNo: "LHR-D00001", dateTime: "now", service: "Bykea", customerName: "A", customerPhone: "0300", address: "Lahore", items: [{ name: "Rahu", qty: "1", unit: "kg", amount: "2,500" }], total: "2,500" };
   it("COD: product amount, fare, total to collect, cash on delivery, unpaid", () => {
     const t = slipLines({ ...base, paymentStatus: "COLLECT", paymentMethod: "Cash on Delivery", cod: true, deliveryFare: "200", collect: "2,700" }, 32).map((l) => l.text).join("\n");
-    for (const s of ["Product amount", "Delivery fare", "TOTAL TO COLLECT Rs", "2,700", "Payment: Cash on Delivery", "Status: UNPAID", "COLLECT Rs 2,700"]) expect(t).toContain(s);
+    for (const s of ["Product total", "Delivery fare", "TOTAL TO COLLECT Rs", "2,700", "Payment: Cash on Delivery", "Status: COD - UNPAID", "COLLECT Rs 2,700"]) expect(t).toContain(s);
   });
   it("advance paid: product already paid, method, PAID, fare, collect only the fare", () => {
     const t = slipLines({ ...base, paymentStatus: "PAID", paymentMethod: "Bank transfer", cod: false, deliveryFare: "200", collect: "200" }, 32).map((l) => l.text).join("\n");
@@ -101,5 +101,12 @@ describe("rider slip payment section", () => {
   it("advance paid with no fare: nothing to collect", () => {
     const t = slipLines({ ...base, paymentStatus: "PAID", paymentMethod: "JazzCash", cod: false, deliveryFare: "0", collect: "0" }, 32).map((l) => l.text).join("\n");
     expect(t).toContain("NOTHING TO COLLECT");
+  });
+  it("phone-only order: no name or address lines, phone in bold, pickup still printed", () => {
+    const lines = slipLines({ ...base, customerName: "", address: "", pickupAddress: "Hassan Fish Store, Ghazi Road", paymentStatus: "COLLECT", paymentMethod: "Cash on Delivery", cod: true, deliveryFare: "200", collect: "2,700" }, 32);
+    const i = lines.findIndex((l) => l.text === "DELIVER TO");
+    expect(lines[i + 1]).toMatchObject({ text: "Phone: 0300", bold: true });
+    expect(lines[i + 2].text).toBe("-".repeat(32)); // no empty name / address lines
+    expect(lines.some((l) => l.text.includes("Ghazi Road"))).toBe(true);
   });
 });

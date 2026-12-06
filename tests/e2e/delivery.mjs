@@ -92,7 +92,7 @@ await step("billing shows two choices; Print bill (in-store) prints the invoice 
   await till.click("button:has-text('Chicken Nuggets')");
   await bill.locator("button:has-text('Print bill')").click();
   ok((await till.locator("text=Customer name").count()) === 0, "no delivery form for a shop sale");
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Sale saved");
   await till.waitForFunction(() => window.__printed.length === 1); // printed automatically
   const [p] = await printed(till);
@@ -101,7 +101,7 @@ await step("billing shows two choices; Print bill (in-store) prints the invoice 
   ok(p.bodyPrinting, "only the bill is printed");
   await till.waitForFunction(() => !document.body.classList.contains("hfs-printing"), null, { timeout: 3000 }); // app restored after printing
   ok(await till.locator("a:has-text('View bill')").isVisible(), "view bill");
-  await till.click("button:has-text('Print again')");
+  await till.click("button:has-text('Reprint bill')");
   await till.waitForFunction(() => window.__printed.length === 2);
   await till.click("button:has-text('Choose printer…')");
   await till.waitForFunction(() => window.__printed.length === 3);
@@ -111,7 +111,7 @@ await step("billing shows two choices; Print bill (in-store) prints the invoice 
 });
 
 let orderId = "";
-await step("Deliver order from the same bill: form (customer, rider + bike no, pickup, payment) → review → confirm prints the slip", async () => {
+await step("Deliver order from the same bill: one short form (phone, service, fare, payment) → Save & Print Order saves once and prints; Reprint makes no new order", async () => {
   await till.goto(`${BASE}/pos`);
   await ready(till);
   await till.click("button:has-text('Rahu Fish')");
@@ -121,36 +121,31 @@ await step("Deliver order from the same bill: form (customer, rider + bike no, p
   await till.click("button:has-text('Chicken Nuggets')");
   await till.click("section[aria-label='Current bill'] button:has-text('Deliver order')");
   const dlg = till.locator("[role=dialog]");
-  // pickup pre-filled from the branch
-  ok((await dlg.getByLabel("Pickup location", { exact: true }).inputValue()).includes("Lahore Main"), "pickup address prefilled");
-  ok((await dlg.getByLabel(/^Pickup Google Maps link/).inputValue()) === "https://maps.app.goo.gl/HfsShopLahore", "pickup link prefilled");
-  await till.click("button:has-text('Next: review')");
+  // pickup comes from the shop settings / branch automatically (no typing)
+  ok((await dlg.innerText()).includes("Pickup: Lahore Main"), "pickup shown automatically");
+  ok((await dlg.locator("text=2. Review").count()) === 0, "no second review step");
+  await till.click("button:has-text('Save & Print Order')");
   await till.waitForSelector("text=Please check the highlighted fields.");
-  ok(await dlg.getByLabel("Customer name").getAttribute("aria-invalid") === "true", "name flagged");
+  ok(await dlg.getByLabel("Customer phone").getAttribute("aria-invalid") === "true", "phone flagged");
+  ok(await dlg.getByLabel("Customer name").getAttribute("aria-invalid") !== "true", "name not required");
+  ok((await dlg.innerText()).includes("Choose how the customer paid"), "payment must be chosen");
   await dlg.getByLabel("Customer name").fill("Ayesha Khan");
   await dlg.getByLabel("Customer phone").fill("0300 1234567");
-  await dlg.getByLabel(/^Receiver phone/).fill("0321 7654321");
-  await dlg.getByLabel("Delivery address").fill("House 12, Street 4, Model Town, Lahore");
-  await dlg.getByLabel(/^Google Maps location link/).fill("https://maps.app.goo.gl/AyeshaHome123");
+  await dlg.getByLabel("Address").fill("House 12, Street 4, Model Town, Lahore");
+  await dlg.getByLabel(/^Google Maps link/).fill("https://maps.app.goo.gl/AyeshaHome123");
   await dlg.locator("[role=radio]:has-text('Bykea')").click();
+  await dlg.locator("summary:has-text('Rider')").click();
   await dlg.getByLabel(/^Rider name/).fill("Imran");
   await dlg.getByLabel("Rider phone").fill("0333 1112223");
   await dlg.getByLabel(/^Bike/).fill("lea-1234");
-  await dlg.locator("[role=radio]:has-text('Cash on delivery')").click();
-  await till.click("button:has-text('Next: review')");
-  await till.waitForSelector("text=Enter the delivery fare"); // fare must be typed (0 if none)
+  await dlg.getByLabel(/^Receiver phone/).fill("0321 7654321");
+  await dlg.locator("[role=radio]:has-text('Cash on delivery (COD)')").click();
   await dlg.getByLabel(/^Delivery fare/).fill("200");
   ok((await dlg.getByTestId("collect-amount").innerText()).includes("2,300"), "COD: order 2,100 + fare 200 = 2,300 to collect");
-  await till.click("button:has-text('Next: review')");
-  await till.waitForSelector("text=2. Review");
-  const rv = await dlg.innerText();
-  for (const s of ["Ayesha Khan", "0300 1234567", "0321 7654321", "Model Town", "AyeshaHome123", "Bykea", "Imran", "0333 1112223", "LEA-1234", "HfsShopLahore", "Rahu Fish", "Chicken Nuggets", "Rs 2,100", "Cash on Delivery", "Rs 200", "Total to collect", "Rs 2,300"]) ok(rv.includes(s), `review shows ${s}`);
-  ok((await sql(`SELECT count(*)::int n FROM "DeliveryOrder"`))[0].n === 0, "nothing saved before confirm");
-  await till.click("button:has-text('← Edit')");
-  ok((await dlg.getByLabel("Customer name").inputValue()) === "Ayesha Khan", "edit keeps the data");
-  await till.click("button:has-text('Next: review')");
-  await till.click("button:has-text('Confirm & print slip')");
-  await till.waitForSelector("text=Delivery order saved");
+  ok((await dlg.getByTestId("pay-status").innerText()).includes("COD — unpaid"), "COD shown as unpaid");
+  ok((await sql(`SELECT count(*)::int n FROM "DeliveryOrder"`))[0].n === 0, "nothing saved before Save & Print");
+  await till.click("button:has-text('Save & Print Order')");
+  await till.waitForSelector("text=Order saved · slip sent to print");
   const t = await till.locator("[role=status]").innerText();
   ok(t.includes("LHR-D00001") && t.includes("Rs 2,100") && t.includes("Bykea") && t.includes("Bike LEA-1234") && t.includes("Rider collects Rs 2,300"), t);
   await till.waitForFunction(() => window.__printed.length === 1); // slip printed automatically
@@ -166,16 +161,23 @@ await step("Deliver order from the same bill: form (customer, rider + bike no, p
     if (n < 1) await new Promise((r) => setTimeout(r, 100));
   }
   ok(n >= 1, "slip print recorded");
+  // Reprint: another copy only — no new order, no second stock deduction
+  const moves = (await sql(`SELECT count(*)::int n FROM "StockMovement" WHERE "deliveryOrderId"='${orderId}'`))[0].n;
+  await till.click("button:has-text('Reprint slip')");
+  await till.waitForFunction(() => window.__printed.length === 2);
+  ok((await printed(till))[1].text.includes("LHR-D00001"), "reprint is the same order");
+  ok((await sql(`SELECT count(*)::int n FROM "DeliveryOrder"`))[0].n === 1, "reprint created no order");
+  ok((await sql(`SELECT count(*)::int n FROM "StockMovement" WHERE "deliveryOrderId"='${orderId}'`))[0].n === moves, "reprint moved no stock");
 });
 
 await step("rider slip: shop, order no, rider + bike no, pickup, customer, phones, address, link + QR, items, amount to collect", async () => {
   const [p] = await printed(till);
-  for (const s of ["DELIVERY SLIP", "HASSAN FISH STORE", "Lahore Main", "Ghazi Road", "LHR-D00001", "Bykea", "RIDER", "Imran", "0333 1112223", "Bike No", "LEA-1234", "PICKUP FROM", "https://maps.app.goo.gl/HfsShopLahore", "Ayesha Khan", "0300 1234567", "Receiver: 0321 7654321", "Model Town", "https://maps.app.goo.gl/AyeshaHome123", "Rahu Fish", "Chicken Nuggets", "Product amount", "Delivery fare", "TOTAL TO COLLECT Rs", "2,300", "Payment: Cash on Delivery", "Status: UNPAID", "COLLECT Rs 2,300"]) ok(p.text.toUpperCase().includes(s.toUpperCase()), `slip has ${s}`);
+  for (const s of ["DELIVERY SLIP", "HASSAN FISH STORE", "Lahore Main", "Ghazi Road", "LHR-D00001", "Bykea", "RIDER", "Imran", "0333 1112223", "Bike No", "LEA-1234", "PICKUP FROM", "https://maps.app.goo.gl/HfsShopLahore", "Ayesha Khan", "0300 1234567", "Receiver: 0321 7654321", "Model Town", "https://maps.app.goo.gl/AyeshaHome123", "Rahu Fish", "Chicken Nuggets", "Product total", "Delivery fare", "TOTAL TO COLLECT Rs", "2,300", "Payment: Cash on Delivery", "Status: COD - UNPAID", "COLLECT Rs 2,300"]) ok(p.text.toUpperCase().includes(s.toUpperCase()), `slip has ${s}`);
   ok(p.qr, "QR code");
   ok(p.links.includes("https://maps.app.goo.gl/AyeshaHome123"), "clickable link");
   await till.click("button:has-text('Print customer bill')");
-  await till.waitForFunction(() => window.__printed.length === 2);
-  const bill = (await printed(till))[1].text;
+  await till.waitForFunction(() => window.__printed.length === 3);
+  const bill = (await printed(till))[2].text;
   for (const s of ["LHR-D00001", "Rahu Fish", "TOTAL Rs", "Cash on delivery"]) ok(bill.includes(s), `customer bill has ${s}`);
   ok(!bill.includes("DELIVERY SLIP") && !bill.includes("Change"), "customer bill is separate from the slip");
 });
@@ -195,7 +197,7 @@ await step("order page: contact links, map link, items; status, payment and repr
   ok((await till.locator("a[href^='https://wa.me/923001234567']").count()) === 1, "WhatsApp link");
   ok((await till.locator("main").innerText()).includes("Bike LEA-1234"), "bike number shown");
   const before = (await printed(till)).length; // client-side navigation keeps the page's print log
-  await till.click("button:has-text('Print rider slip')");
+  await till.click("button:has-text('Reprint slip')");
   await till.waitForFunction((n) => window.__printed.length === n + 1, before);
   ok((await printed(till)).at(-1).text.includes("LEA-1234"), "reprint has bike no");
   await till.click("button:has-text('Handed to rider')");
@@ -236,7 +238,7 @@ await step("admin dashboard: delivery orders list with filters, overview card, d
   ok((await adm.locator("tbody tr").count()) === 1, "search + filters");
   await adm.click("text=LHR-D00001");
   await adm.waitForSelector("text=Ayesha Khan");
-  await adm.click("button:has-text('Print rider slip')");
+  await adm.click("button:has-text('Reprint slip')");
   await adm.waitForFunction(() => window.__printed.length === 1);
 });
 
@@ -248,20 +250,18 @@ await step("advance payment (EasyPaisa): products already paid, rider collects t
   const dlg = till.locator("[role=dialog]");
   await dlg.getByLabel("Customer name").fill("Bilal Ahmed");
   await dlg.getByLabel("Customer phone").fill("0301 2223334");
-  await dlg.getByLabel("Delivery address").fill("Flat 3, Gulberg III, Lahore");
-  await dlg.locator("[role=radio]:has-text('EasyPaisa')").click();
+  await dlg.getByLabel("Address").fill("Flat 3, Gulberg III, Lahore");
+  await dlg.locator("[role=radio]:has-text('EasyPaisa / JazzCash received')").click();
+  await dlg.locator("[role=radiogroup][aria-label=Wallet] [role=radio]:has-text('EasyPaisa')").click();
   await dlg.getByLabel(/^Delivery fare/).fill("150");
   ok((await dlg.getByTestId("collect-amount").innerText()).includes("150") && !(await dlg.getByTestId("collect-amount").innerText()).includes("600"), "fare only");
-  ok((await dlg.innerText()).includes("(already paid)"), "product shown as already paid");
-  await till.click("button:has-text('Next: review')");
-  const rv = await dlg.innerText();
-  for (const x of ["EasyPaisa", "Paid", "Rs 450", "(already paid)", "Rs 150", "(fare only)"]) ok(rv.includes(x), `review shows ${x}`);
+  ok((await dlg.getByTestId("pay-status").innerText()).includes("Paid — EasyPaisa"), "shown as paid");
   const before = (await printed(till)).length;
-  await till.click("button:has-text('Confirm & print slip')");
-  await till.waitForSelector("text=Delivery order saved");
+  await till.click("button:has-text('Save & Print Order')");
+  await till.waitForSelector("text=Order saved · slip sent to print");
   await till.waitForFunction((n) => window.__printed.length === n + 1, before);
   const slip = (await printed(till)).at(-1).text;
-  for (const x of ["Product amount", "450", "(ALREADY PAID)", "Payment: EasyPaisa", "Status: PAID", "Delivery fare", "150", "COLLECT ONLY Rs 150"]) ok(slip.toUpperCase().includes(x.toUpperCase()), `slip has ${x}`);
+  for (const x of ["Product total", "450", "(ALREADY PAID)", "Payment: EasyPaisa", "Status: PAID", "Delivery fare", "150", "COLLECT ONLY Rs 150"]) ok(slip.toUpperCase().includes(x.toUpperCase()), `slip has ${x}`);
   ok(!slip.includes("TOTAL TO COLLECT") && !slip.includes("600"), "products not charged again");
   ok((await till.locator("[role=status]").innerText()).includes("Rider collects Rs 150 (delivery fare only)"), "done screen");
   const row = (await sql(`SELECT "paymentMethod" m, "paymentStatus" s, "cashOnDelivery" c, "deliveryFare"::text f, "collectAmount"::text a, "grandTotal"::text g, id FROM "DeliveryOrder" WHERE "customerName"='Bilal Ahmed'`))[0];
@@ -271,7 +271,7 @@ await step("advance payment (EasyPaisa): products already paid, rider collects t
   ok((await till.locator("button:has-text('Rider to collect')").count()) === 0, "no COD button");
 });
 
-await step("phone (380 px): both choices fit, delivery form usable; saving needs internet; old link goes to billing", async () => {
+await step("phone (380 px): short form fits, phone-only order is allowed; saving needs internet; old link goes to billing", async () => {
   const m = await newPage({ width: 380, height: 820 });
   await login(m, "ali");
   await m.goto(`${BASE}/deliveries/new`);
@@ -283,19 +283,20 @@ await step("phone (380 px): both choices fit, delivery form usable; saving needs
   await m.locator("section[aria-label='Current bill'] button", { hasText: "Deliver order" }).click();
   const d = m.locator("[role=dialog]");
   ok(!(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), "dialog overflow");
-  await d.getByLabel("Customer name").fill("Test Customer");
   await d.getByLabel("Customer phone").fill("0300 7654321");
-  await d.getByLabel("Delivery address").fill("Street 1, Johar Town");
-  await d.getByLabel(/^Delivery fare/).fill("0");
-  await m.click("button:has-text('Next: review')");
+  await d.getByRole("radio", { name: "Cash received", exact: true }).click();
+  if (SHOTS) await m.screenshot({ path: `${SHOTS}/delivery-dialog-mobile.png` });
   await m.context().setOffline(true);
   await m.evaluate(() => window.dispatchEvent(new Event("offline")));
   await m.waitForSelector("text=Delivery orders need internet");
-  ok(await m.locator("button:has-text('Confirm & print slip')").isDisabled(), "disabled offline");
-  if (SHOTS) await m.screenshot({ path: `${SHOTS}/delivery-dialog-mobile.png` });
+  ok(await m.locator("button:has-text('Save & Print Order')").isDisabled(), "disabled offline");
   await m.context().setOffline(false);
+  await m.evaluate(() => window.dispatchEvent(new Event("online")));
+  await m.locator("button:has-text('Save & Print Order')").click();
+  await m.waitForSelector("text=Order saved · slip sent to print");
+  const row = (await sql(`SELECT "customerName" n, address a, "paymentStatus" s, "collectAmount"::text c FROM "DeliveryOrder" WHERE "customerPhone"='0300 7654321'`))[0];
+  ok(row && row.n === "" && row.a === "" && row.s === "PAID" && row.c === "0.00", JSON.stringify(row));
 });
 
 await b.close();
 console.log(fail ? `${fail} FAILED` : "ALL PASSED");
-process.exit(fail ? 1 : 0);

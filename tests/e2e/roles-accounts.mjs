@@ -92,14 +92,15 @@ await step("admin creates a cashier and an order taker; permission boxes follow 
     const hint = await admin.getByTestId("role-hint").innerText();
     ok(role === "ORDER_TAKER" ? /order/i.test(hint) : /Till/i.test(hint), `role hint for ${role}: ${hint}`);
     const sell = admin.locator("input[name=perms][value='pos.sell']");
-    ok((await sell.isChecked()) === (role === "CASHIER"), `pos.sell default for ${role}`);
+    ok(await sell.isChecked(), `pos.sell on by default for ${role} (one-screen workflow)`);
     if (role === "CASHIER") await admin.check("input[name=perms][value='accounts.view']"); // custom grant
+    else await sell.uncheck(); // this order taker only sends orders to the cashier (ticket mode)
     await admin.click("button:has-text('Save user')");
     await admin.waitForURL(/\/admin\/users\/[^/]+\?saved=1/);
   }
-  const rows = await sql(`SELECT username, role, "grantedPermissions" g, "mustChangePassword" m FROM "User" WHERE username IN ('ali','waqas') ORDER BY username`);
+  const rows = await sql(`SELECT username, role, "grantedPermissions" g, "revokedPermissions" r, "mustChangePassword" m FROM "User" WHERE username IN ('ali','waqas') ORDER BY username`);
   ok(rows[0].role === "CASHIER" && rows[0].g.includes("accounts.view"), "cashier saved with grant");
-  ok(rows[1].role === "ORDER_TAKER" && rows[1].g.length === 0, "order taker saved with role defaults");
+  ok(rows[1].role === "ORDER_TAKER" && rows[1].g.length === 0 && rows[1].r.includes("pos.sell"), "ticket-only order taker saved with billing revoked");
   await admin.goto(`${BASE}/admin/users`);
   await admin.waitForSelector("text=Custom permissions");
   await admin.waitForSelector("text=Order Taker");
@@ -118,7 +119,7 @@ await step("order taker: lands on the simple order screen, no admin, no billing;
   await waiter.goto(`${BASE}/admin/accounts`);
   ok(/\/denied/.test(waiter.url()), "accounts denied");
   const res = await waiter.request.get(`${BASE}/sales`);
-  ok(res.url().includes("/denied") || res.status() !== 200 || !(await res.text()).includes("LHR-0"), "sales not visible");
+  ok(res.url().includes("/denied") || res.status() !== 200 || (await res.text()).includes("Your bills only."), "only own bills visible");
 });
 
 await step("order taker: big buttons, +/- quantity, send to cashier, order slip prints; no stock moves", async () => {
@@ -154,7 +155,7 @@ await step("cashier: lands on the POS (not admin), sees the waiting order, bills
   await till.click(`button:has-text('Open & bill ${ticketNo}')`);
   await till.getByTestId("ticket-banner").waitFor();
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Sale saved");
   ok((await n("b_lhr", "p_nug")) === "97.000", `stock after bill ${await n("b_lhr", "p_nug")}`);
   const t = await sql(`SELECT status, "saleId" FROM "OrderTicket"`);

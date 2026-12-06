@@ -19,6 +19,8 @@ export async function saveSettingsAction(_prev: FormState, fd: FormData): Promis
     taxPercent: Number(fd.get("taxPercent") ?? 0),
     taxLabel: fd.get("taxLabel"),
     defaultPaper: fd.get("defaultPaper"),
+    pickupAddress: fd.get("pickupAddress") ?? "",
+    pickupLocationUrl: fd.get("pickupLocationUrl") ?? "",
   });
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fieldErrors: fieldErrorsFrom(parsed.error) };
   await db.$transaction(async (tx) => {

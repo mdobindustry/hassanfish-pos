@@ -16,14 +16,14 @@ On the same page:
 - check the receipt in **Preview**. The same preview is under **Preview slip** on every delivery order.
 
 ## How printing works
-- **Confirm & print bill** saves the sale, then sends the receipt straight to the device's printer.
+- **Save & Print** saves the sale, then sends the receipt straight to the device's printer.
   - Bluetooth and USB printers get raw ESC/POS commands. No dialog appears.
   - With **System printer**, the browser print window opens already sized to the paper width.
 - If the direct printer cannot be reached (switched off, out of range, cable pulled), the system print window opens instead, so the bill is never lost.
 - **Reprint:**
-  - **Print again** on the till prints the last bill.
+  - **Reprint bill** on the till prints the last bill again.
   - Any old bill prints from **Bills → (bill) → Print bill**. Edited bills print with **(rev N)** after the receipt number.
-  - Delivery slips reprint from the order page with **Print rider slip**.
+  - Delivery slips reprint from the order page with **Reprint slip** (also right after **Save & Print Order**).
 - **Choose printer…** opens the system print window, e.g. to print once on another printer.
 
 ## Setting up each kind

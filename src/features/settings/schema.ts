@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { locationUrl } from "@/features/delivery/schema";
 
 export const settingsSchema = z.object({
   storeName: z.string().trim().min(2).max(60).default("Hassan Fish Store"),
@@ -13,6 +14,10 @@ export const settingsSchema = z.object({
   taxPercent: z.number().min(0).max(50).default(0),
   taxLabel: z.string().trim().max(20).default("GST"),
   defaultPaper: z.enum(["MM58", "MM80"]).default("MM58"),
+  /** Shop pickup location printed on every delivery slip (riders come here). Empty = branch name + address. */
+  pickupAddress: z.string().trim().max(300).default(""),
+  /** Google Maps link of the shop; printed on delivery slips. Empty = the branch's own link (if any). */
+  pickupLocationUrl: locationUrl.default(""),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings = (): Settings => settingsSchema.parse({});

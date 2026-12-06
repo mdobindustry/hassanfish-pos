@@ -66,9 +66,7 @@ export async function createTicket(actor: Actor, branchId: string, input: unknow
   if (!can(actor, "order.take", { branchId })) return { ok: false, error: "You cannot take orders for this branch." };
   if (t.kind === "DELIVERY") {
     const fieldErrors: Record<string, string> = {};
-    if (!t.customerName || t.customerName.length < 2) fieldErrors.customerName = "Enter the customer's name";
     if (!t.customerPhone || !/^[+\d][\d\s-]{6,}$/.test(t.customerPhone)) fieldErrors.customerPhone = "Enter a phone number";
-    if (!t.address || t.address.length < 5) fieldErrors.address = "Enter the delivery address";
     if (Object.keys(fieldErrors).length) return { ok: false, error: "Please fill in the customer details.", fieldErrors };
   }
   const existing = await db.orderTicket.findUnique({ where: { idempotencyKey: t.idempotencyKey }, include: { createdBy: { select: { name: true } } } });

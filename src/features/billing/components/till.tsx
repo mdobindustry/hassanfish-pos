@@ -41,6 +41,8 @@ export type PrintInfo = {
   branchCode?: string;
   branchAddress: string | null;
   branchPhone: string | null;
+  /** Shop pickup address for delivery slips (Admin Settings, else branch name + address). */
+  pickupAddress?: string | null;
   pickupLocationUrl: string | null;
   cashierName: string;
 };
@@ -1136,7 +1138,7 @@ function PayDialog({ total, online, onClose, onConfirm }: { total: Decimal; onli
       {!check.ok && !error && <p className="mt-3 text-sm font-semibold text-brand-red">{check.reason}</p>}
       {!online && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">No internet: the sale is kept on this device and sent automatically later.</p>}
       <button type="button" disabled={!check.ok || pending} onClick={confirm} className="mt-4 h-14 w-full rounded-xl bg-brand-red text-lg font-extrabold text-white disabled:opacity-40">
-        {pending ? "Saving…" : online ? "Confirm & print bill" : "Save offline & print bill"}
+        {pending ? "Saving…" : online ? "Save & Print" : "Save offline & Print"}
       </button>
     </Dialog>
   );
@@ -1170,7 +1172,7 @@ function DoneScreen({ done, onNew }: { done: Done; onNew: () => void }) {
         {d(change).greaterThan(0) && <p className="mt-3 rounded-xl bg-amber-50 py-3 text-xl font-extrabold text-amber-900">Change: {formatRs(change)}</p>}
         <PrintButtons
           className="mt-4"
-          label="Print again"
+          label="Reprint bill"
           autoPrint
           node={(mm) => <ReceiptPaper data={done.receipt} mm={mm} />}
           bytes={(w, cut) => escpos(receiptLines(done.receipt, w), { cut })}
