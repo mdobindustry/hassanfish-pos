@@ -17,6 +17,7 @@ enum Role {
   BRANCH_MANAGER
   CASHIER
   AUDITOR
+  ORDER_TAKER /// takes orders and sends them to the cashier; no money unless the admin allows it
 }
 
 enum Unit {
@@ -107,6 +108,34 @@ enum StockMovementType {
   ADJUSTMENT // manual correction (±) with a reason
   SALE_EDIT // admin edited an invoice: the difference in quantities (±)
   DELIVERY_EDIT // admin edited a delivery order: the difference (±)
+  ACCOUNT_ORDER // hotel / restaurant order delivered (−)
+  ACCOUNT_ORDER_CANCEL // hotel / restaurant order cancelled after delivery: stock back (+)
+  ACCOUNT_ORDER_EDIT // hotel / restaurant order corrected after delivery: the difference (±)
+}
+
+/// Order taken by an order taker (or cashier), waiting to be billed at the till.
+enum TicketStatus {
+  OPEN
+  BILLED
+  CANCELLED
+}
+
+enum TicketKind {
+  IN_STORE
+  DELIVERY
+}
+
+enum AccountKind {
+  HOTEL
+  RESTAURANT
+  SHOP
+  OTHER
+}
+
+enum AccountOrderStatus {
+  PENDING /// saved, not yet delivered: no stock moved, not charged to the account
+  FULFILLED /// delivered: stock deducted, amount charged to the account
+  CANCELLED
 }
 
 enum PrintJobKind {
@@ -125,25 +154,31 @@ model User {
   role               Role      @default(CASHIER)
   isActive           Boolean   @default(true)
   mustChangePassword Boolean   @default(false)
+  /// Per-user changes to the role's permissions, set by the admin (see src/lib/permissions).
+  grantedPermissions String[]  @default([])
+  revokedPermissions String[]  @default([])
   failedLogins       Int       @default(0)
   lockedUntil        DateTime?
   lastLoginAt        DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  branches       UserBranch[]
-  sessions       Session[]
-  sales          Sale[]          @relation("SaleCashier")
-  voids          Sale[]          @relation("SaleVoidedBy")
-  refunds        Refund[]
-  shifts         CashierShift[]
-  movements      CashMovement[]
-  printJobs      PrintJob[]
-  auditLogs      AuditLog[]
-  deliveryOrders DeliveryOrder[]
-  stockMoves     StockMovement[]
-  stockTransfers StockTransfer[]
-  invoiceEdits   InvoiceEdit[]
+  branches        UserBranch[]
+  sessions        Session[]
+  sales           Sale[]           @relation("SaleCashier")
+  voids           Sale[]           @relation("SaleVoidedBy")
+  refunds         Refund[]
+  shifts          CashierShift[]
+  movements       CashMovement[]
+  printJobs       PrintJob[]
+  auditLogs       AuditLog[]
+  deliveryOrders  DeliveryOrder[]
+  stockMoves      StockMovement[]
+  stockTransfers  StockTransfer[]
+  invoiceEdits    InvoiceEdit[]
+  tickets         OrderTicket[]    @relation("TicketCreatedBy")
+  accountOrders   AccountOrder[]   @relation("AccountOrderCreatedBy")
+  accountPayments AccountPayment[] @relation("AccountPaymentReceivedBy")
 
   @@index([role])
 }
@@ -207,17 +242,20 @@ model Branch {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  users      UserBranch[]
-  sessions   Session[]
-  prices     BranchPrice[]
-  sales      Sale[]
-  shifts     CashierShift[]
-  printers   Printer[]
-  jobs       PrintJob[]
-  deliveries DeliveryOrder[]
-  stock      BranchStock[]
-  movements  StockMovement[]
-  transfers  StockTransfer[]
+  users         UserBranch[]
+  sessions      Session[]
+  prices        BranchPrice[]
+  sales         Sale[]
+  shifts        CashierShift[]
+  printers      Printer[]
+  jobs          PrintJob[]
+  deliveries    DeliveryOrder[]
+  stock         BranchStock[]
+  movements     StockMovement[]
+  transfers     StockTransfer[]
+  tickets       OrderTicket[]
+  accounts      BusinessAccount[]
+  accountOrders AccountOrder[]
 }
 
 // ─── Catalogue ──────────────────────────────────────────────
@@ -261,6 +299,7 @@ model Product {
   deliveryItems DeliveryOrderItem[]
   stock         BranchStock[]
   movements     StockMovement[]
+  accountItems  AccountOrderItem[]
 
   @@index([categoryId])
   @@index([isActive, archivedAt])
@@ -282,6 +321,7 @@ model ProductVariant {
   deliveryItems DeliveryOrderItem[]
   stock         BranchStock[]
   movements     StockMovement[]
+  accountItems  AccountOrderItem[]
 
   @@index([productId])
 }
@@ -673,6 +713,10 @@ model StockMovement {
   returnOfSaleId  String?
   /// SALE_EDIT / DELIVERY_EDIT: the edit that changed the quantities.
   editId          String?
+  /// Hotel / restaurant order this movement belongs to.
+  accountOrderId  String?
+  /// ACCOUNT_ORDER_EDIT: which correction (1, 2, …) of the order; 0 otherwise.
+  revision        Int               @default(0)
   reason          String?
   createdById     String
   createdAt       DateTime          @default(now())
@@ -685,11 +729,13 @@ model StockMovement {
   deliveryOrder DeliveryOrder?  @relation(fields: [deliveryOrderId], references: [id], onDelete: Restrict)
   transfer      StockTransfer?  @relation(fields: [transferId], references: [id], onDelete: Restrict)
   edit          InvoiceEdit?    @relation(fields: [editId], references: [id], onDelete: SetNull)
+  accountOrder  AccountOrder?   @relation(fields: [accountOrderId], references: [id], onDelete: Restrict)
   createdBy     User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
 
   /// A sale / delivery deducts (and a cancellation restores) each item once, however often it is retried, viewed or reprinted.
   @@unique([type, saleId, productId, variantKey])
   @@unique([type, deliveryOrderId, productId, variantKey])
+  @@unique([type, accountOrderId, productId, variantKey, revision])
   @@index([branchId, createdAt])
   @@index([branchId, productId, variantKey])
   @@index([returnOfSaleId])
@@ -717,4 +763,161 @@ model InvoiceEdit {
   @@unique([saleId, editNo])
   @@unique([deliveryOrderId, editNo])
   @@index([createdAt])
+}
+
+// ─── Order tickets (order taker → cashier) ──────────────────
+
+/// An order taken on the floor / phone, waiting for the cashier. Prices are only an estimate here:
+/// the till prices the bill again when it is billed. No stock moves until it is billed.
+model OrderTicket {
+  id              String       @id @default(cuid())
+  number          Int          @unique @default(autoincrement())
+  idempotencyKey  String       @unique
+  branchId        String
+  createdById     String
+  kind            TicketKind   @default(IN_STORE)
+  status          TicketStatus @default(OPEN)
+  customerName    String?
+  customerPhone   String?
+  address         String?
+  note            String?
+  /// [{ productId, variantId, quantity, openPrice, name, unitLabel, price }]
+  lines           Json
+  itemCount       Int
+  estimatedTotal  Decimal      @db.Decimal(12, 2)
+  saleId          String?      @unique
+  deliveryOrderId String?      @unique
+  billedById      String?
+  billedAt        DateTime?
+  cancelledById   String?
+  cancelledAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  branch    Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy User   @relation("TicketCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([branchId, status, createdAt])
+  @@index([createdById, createdAt])
+}
+
+// ─── Hotel / restaurant accounts (credit customers) ─────────
+
+/// A permanent business customer with its own ledger: balance = opening balance + delivered orders − payments.
+model BusinessAccount {
+  id             String      @id @default(cuid())
+  /// Shown as HR-0001.
+  number         Int         @unique @default(autoincrement())
+  name           String
+  kind           AccountKind @default(RESTAURANT)
+  contactName    String?
+  phone          String?
+  whatsapp       String?
+  address        String?
+  location       String?
+  mapsUrl        String?
+  openedOn       DateTime    @db.Date
+  /// Amount already owed when the account was opened here (previous balance).
+  openingBalance Decimal     @default(0) @db.Decimal(12, 2)
+  /// Branch that normally supplies this customer (stock is deducted from the branch chosen on each order).
+  branchId       String?
+  isActive       Boolean     @default(true)
+  notes          String?
+  createdById    String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  branch   Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  orders   AccountOrder[]
+  payments AccountPayment[]
+
+  @@index([name])
+  @@index([isActive])
+}
+
+model AccountOrder {
+  id             String             @id @default(cuid())
+  /// Shown as AO-000001.
+  number         Int                @unique @default(autoincrement())
+  idempotencyKey String             @unique
+  accountId      String
+  /// Stock is deducted from this branch.
+  branchId       String
+  orderDate      DateTime           @db.Date
+  status         AccountOrderStatus @default(FULFILLED)
+  subtotal       Decimal            @db.Decimal(12, 2)
+  extraCharges   Decimal            @default(0) @db.Decimal(12, 2)
+  extraNote      String?
+  total          Decimal            @db.Decimal(12, 2)
+  notes          String?
+  createdById    String
+  fulfilledAt    DateTime?
+  fulfilledById  String?
+  cancelledAt    DateTime?
+  cancelledById  String?
+  cancelReason   String?
+  /// Number of corrections made after saving (optimistic locking for edits).
+  editCount      Int                @default(0)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  account   BusinessAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  branch    Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy User               @relation("AccountOrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  items     AccountOrderItem[]
+  payments  AccountPayment[]
+  movements StockMovement[]
+
+  @@index([accountId, orderDate])
+  @@index([orderDate])
+  @@index([branchId, orderDate])
+}
+
+model AccountOrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  productId    String
+  variantId    String?
+  productName  String
+  categoryName String?
+  unit         Unit
+  unitLabel    String?
+  quantity     Decimal @db.Decimal(12, 3)
+  unitPrice    Decimal @db.Decimal(12, 2)
+  lineTotal    Decimal @db.Decimal(12, 2)
+  sortOrder    Int     @default(0)
+
+  order   AccountOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model AccountPayment {
+  id             String        @id @default(cuid())
+  /// Shown as AP-000001.
+  number         Int           @unique @default(autoincrement())
+  idempotencyKey String        @unique
+  accountId      String
+  /// Set when the payment was taken together with an order.
+  orderId        String?
+  amount         Decimal       @db.Decimal(12, 2)
+  method         PaymentMethod
+  paidOn         DateTime      @db.Date
+  reference      String?
+  notes          String?
+  receivedById   String
+  voidedAt       DateTime?
+  voidedById     String?
+  voidReason     String?
+  createdAt      DateTime      @default(now())
+
+  account    BusinessAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  order      AccountOrder?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  receivedBy User            @relation("AccountPaymentReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+
+  @@index([accountId, paidOn])
+  @@index([paidOn])
 }

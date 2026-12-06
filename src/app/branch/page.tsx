@@ -5,6 +5,7 @@ import { db } from "@/lib/db/client";
 import { selectBranchAction, logoutAction } from "@/features/auth/actions";
 import { AuthShell } from "@/components/layout/auth-shell";
 import { param } from "@/lib/search-params";
+import { can } from "@/lib/permissions";
 
 export const metadata: Metadata = { title: "Choose branch" };
 
@@ -43,7 +44,7 @@ export default async function BranchPage({ searchParams }: PageProps<"/branch">)
         </ul>
       )}
       <div className="mt-5 flex justify-between text-sm">
-        {user.role !== "CASHIER" ? <Link href="/admin" className="font-semibold text-navy-900 hover:underline">Admin dashboard</Link> : <span />}
+        {can(user, "admin.view") ? <Link href="/admin" className="font-semibold text-navy-900 hover:underline">Admin dashboard</Link> : <span />}
         <form action={logoutAction}>
           <button className="font-semibold text-brand-red hover:underline">Sign out</button>
         </form>

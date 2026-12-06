@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user || !user.branch || !can(user, "pos.sell", { branchId: user.branch.id })) {
+  if (!user || !user.branch || (!can(user, "pos.sell", { branchId: user.branch.id }) && !can(user, "order.take", { branchId: user.branch.id }))) {
     return Response.json({ error: "Not signed in at a branch" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
   const [{ items, categories }, settings] = await Promise.all([getTillCatalog(user.branch.id), getSettings()]);

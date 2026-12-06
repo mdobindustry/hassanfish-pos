@@ -40,6 +40,10 @@ export default async function DataPage() {
           {stat("Invoice edits", c.edits)}
           {stat("Stock history", c.movements)}
           {stat("Stock transfers", c.transfers)}
+          {stat("Waiting-order tickets", c.tickets)}
+          {stat("Hotel / restaurant accounts", c.accounts, "never deleted")}
+          {stat("Account orders", c.accountOrders, "never deleted")}
+          {stat("Account payments", c.accountPayments, "never deleted")}
           {stat("Audit log", c.audit, "never deleted")}
         </div>
         <p className="mt-3 text-sm text-muted">

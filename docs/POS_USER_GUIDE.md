@@ -234,8 +234,66 @@ Only the **Super Admin** can edit a saved bill.
   - users, branches, products, categories and prices;
   - settings;
   - current stock levels;
-  - the audit log.
+  - the audit log;
+  - hotel / restaurant accounts, their orders, payments and ledgers.
 - Deleting old bills does **not** change current stock: what was sold stays sold.
 - If new bills arrive between the preview and the delete, nothing is deleted and you are asked to preview again.
 - Each backup and each deletion is recorded in the audit log, including the record numbers.
 - Making a report never deletes anything.
+
+## Roles and permissions (admin)
+
+| Role | Starts at | Can do |
+|---|---|---|
+| **Super Admin** | Till (or dashboard) | Everything, every branch. |
+| **Branch Manager** | Till of their branch | Sell, edit/void bills, stock, reports, hotel accounts (orders and payments) for their branches; add cashiers and order takers. |
+| **Cashier** | Till | Bill, take payment (cash/COD), delivery orders, print bills and slips, bill the waiting orders, own recent bills. **No admin dashboard.** |
+| **Order Taker** | Simple order screen | Pick products, send the order to the cashier (in-store or delivery), print an order slip, see own orders. **No billing, money, admin or accounts.** |
+| **Auditor / Accountant** | Dashboard | Read-only: sales, reports, stock, accounts. |
+
+**Adding a user:** Admin → Users & cashiers → **Add user**. Choose the role: the **Permissions** list ticks that role's defaults. Tick or untick boxes for this one person (a blue **changed** badge marks a difference from the role). A manager can only give permissions they hold themselves. The user list shows **Custom permissions** for such users.
+
+Permissions are checked by the server on every action and every page, not only by hiding buttons. A change takes effect on the user's next click; there is no need to sign them out.
+
+## Order taker → cashier
+
+**Order taker (phone or tablet):**
+1. Sign in. The order screen opens with large product buttons and categories.
+2. Tap products; use **+ / −** for packets and pieces, or tap a line to type a weight.
+3. Tap **Send order** (customer in the shop) or **Delivery order** (name, phone and address are required).
+4. A big order number appears (e.g. **#0007**). Tap **Print order slip** if needed, then **New order**.
+5. **My orders** shows each order as *Waiting*, *Billed* (with the receipt number) or *Cancelled*.
+
+**Cashier:**
+1. The **🧾 Waiting orders** button shows how many orders are waiting (it refreshes every 15 seconds).
+2. Tap it → **Open & bill #0007**. The items load into the bill with a yellow banner showing who sent it.
+3. Check the items, then **Print bill** (or **Deliver order** for delivery orders: the customer details are already filled in).
+4. The order is marked billed and linked to the receipt. It cannot be billed twice, even from two tills.
+
+Orders sent by an order taker move no stock and no money; stock is taken only when the cashier bills them.
+
+## Hotel & restaurant accounts (admin)
+
+Admin → **Hotel & restaurant accounts**. Every account gets a number like **HR-0001**.
+
+**Add an account:** name, type, owner/manager, contact and WhatsApp, address, area, Google Maps link, opening date, **previous balance** (what they already owed; use a minus sign for an advance), usual supplying branch, Active/Inactive and notes.
+
+**Daily order:** open the account → **+ New order**.
+1. Choose the date and the **supplying branch**: stock is taken from this branch.
+2. Tap products. For each line enter the quantity (kg items can be typed in **g**, which is converted to kg) and the **agreed rate**. The branch price is filled in and can be changed.
+3. Add extra charges (delivery, cleaning, ice) if any.
+4. Choose **Delivered now** (stock is taken at once) or **Pending** (no stock yet; press **Mark delivered** later).
+5. Optional: record a payment received with the order.
+6. Save. The order page shows a **printable delivery slip/bill**, the stock movements and the history.
+
+**Payments:** **Receive payment** → amount, date, method, reference and notes. Several payments are allowed. A wrong payment is **voided** by an admin, with a reason: it stays in the history but no longer counts.
+
+**Corrections:** **Correct order** changes items, rates, date or charges, with a reason. Only the difference in quantity moves stock. **Cancel order** returns the stock of a delivered order. Both are in the audit log.
+
+**How the balance works:** previous balance + delivered orders − payments. Pending and cancelled orders are not charged. Payments clear the oldest dues first, so each order shows **Paid**, **Partly paid** or **Unpaid**.
+
+**The account page** shows the balance, previous balance, total purchases and payments, contact details, pending deliveries, and tabs for the **ledger** (date range, running balance), **orders**, **payments** and **products** (quantity and amount per product).
+
+**Statements:** **Statement / print** → choose *Ledger statement*, *Payment history* or *Outstanding balance* and a period (this month, last month, this week, today, all, or custom dates). It shows the business name, customer, account ID, period, previous balance, orders, payments and current balance. Press **Print**, or **Save as PDF** (choose "Save as PDF" as the printer).
+
+**Reports:** Admin → **Account reports**: all accounts in one table (opening, purchases, payments, closing, balance today), a date-wise view, product-wise totals and payment history, filtered by period and customer. The dashboard shows the total outstanding and the accounts that owe the most.

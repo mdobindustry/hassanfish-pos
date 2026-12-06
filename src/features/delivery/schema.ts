@@ -64,6 +64,8 @@ export const createDeliverySchema = z.object({
   discount: z.object({ type: z.enum(["AMOUNT", "PERCENT"]), value: z.string().max(14) }).nullable(),
   expectedTotal: z.string().max(16).optional(),
   customer: customerSchema,
+  /** Waiting order (from an order taker) that this delivery order settles. */
+  ticketId: z.string().max(40).optional(),
 });
 
 /** Google Maps link for a lat/lng pair (used by "use my current location"). */

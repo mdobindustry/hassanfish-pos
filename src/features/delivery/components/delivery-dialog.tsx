@@ -17,6 +17,7 @@ type Request = {
   lines: { productId: string; variantId: string | null; quantity: string; openPrice: string | null }[];
   discount: { type: "AMOUNT" | "PERCENT"; value: string } | null;
   expectedTotal: string;
+  ticketId?: string;
 };
 export type DeliveryDoneData = { id: string; orderNo: string; total: string; slip: SlipData; riderText: string; duplicate?: boolean; receipt?: ReceiptData };
 
@@ -135,7 +136,9 @@ export function DeliveryDialog({
   onClose,
   onSaved,
   onPricesChanged,
+  prefill,
 }: {
+  prefill?: { customerName?: string | null; customerPhone?: string | null; address?: string | null; note?: string | null };
   total: string;
   online: boolean;
   lines: { name: string; qty: string; unit: string; amount: string }[];
@@ -146,10 +149,10 @@ export function DeliveryDialog({
   onPricesChanged: () => void;
 }) {
   const [c, setC] = useState<Form>({
-    customerName: "",
-    customerPhone: "",
+    customerName: prefill?.customerName ?? "",
+    customerPhone: prefill?.customerPhone ?? "",
     receiverPhone: "",
-    address: "",
+    address: prefill?.address ?? "",
     locationUrl: "",
     service: "BYKEA",
     serviceOther: "",
@@ -160,7 +163,7 @@ export function DeliveryDialog({
     pickupLocationUrl: printInfo.pickupLocationUrl ?? "",
     payMode: "COD",
     deliveryFare: "",
-    note: "",
+    note: prefill?.note ?? "",
   });
   const fareOk = FARE_RE.test(c.deliveryFare.trim());
   const cod = c.payMode === "COD";

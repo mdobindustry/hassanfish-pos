@@ -22,7 +22,13 @@ export default async function PosPage() {
         branchId={user.branch.id}
         storageKey={`hfs-pos:bill:${user.id}:${user.branch.id}`}
         settings={{ taxPercent: settings.taxPercent, taxLabel: settings.taxLabel, rounding: settings.rounding, cashierMaxDiscountPercent: settings.cashierMaxDiscountPercent }}
-        perms={{ canApplyDiscount: can(user, "discount.apply"), canOverrideDiscount: can(user, "discount.override"), canDeliver: can(user, "delivery.create", { branchId: user.branch.id }) }}
+        perms={{
+          canApplyDiscount: can(user, "discount.apply"),
+          canOverrideDiscount: can(user, "discount.override"),
+          canDeliver: can(user, "delivery.create", { branchId: user.branch.id }),
+          canSell: can(user, "pos.sell", { branchId: user.branch.id }),
+          canTakeOrders: can(user, "order.take", { branchId: user.branch.id }),
+        }}
         printInfo={printInfo}
       />
     </div>

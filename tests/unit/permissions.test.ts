@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { can, manageableRoles, type Actor } from "@/lib/permissions";
-import { canManageUser } from "@/features/users/rules";
+import { canManageUser, grantablePermissions, permissionChanges } from "@/features/users/rules";
+import { homePath } from "@/lib/permissions";
 
 const admin: Actor = { id: "a", role: "SUPER_ADMIN", branchIds: ["lhr", "fsd"] };
 const manager: Actor = { id: "m", role: "BRANCH_MANAGER", branchIds: ["lhr"] };
@@ -29,11 +30,49 @@ describe("permissions", () => {
     expect(can(admin, "sales.void", { branchId: "anything" })).toBe(true);
   });
   it("who may manage whom", () => {
-    expect(manageableRoles(manager)).toEqual(["CASHIER"]);
+    expect(manageableRoles(manager)).toEqual(["CASHIER", "ORDER_TAKER"]);
     expect(manageableRoles(cashier)).toEqual([]);
     expect(canManageUser(manager, { role: "CASHIER", branchIds: ["lhr"] })).toBe(true);
     expect(canManageUser(manager, { role: "CASHIER", branchIds: ["fsd"] })).toBe(false);
     expect(canManageUser(manager, { role: "BRANCH_MANAGER", branchIds: ["lhr"] })).toBe(false);
     expect(canManageUser(admin, { role: "SUPER_ADMIN", branchIds: [] })).toBe(true);
+  });
+
+  it("order takers only take orders: no billing, money, admin or accounts", () => {
+    const taker: Actor = { id: "t", role: "ORDER_TAKER", branchIds: ["lhr"] };
+    expect(can(taker, "order.take", { branchId: "lhr" })).toBe(true);
+    expect(can(taker, "order.take", { branchId: "fsd" })).toBe(false);
+    for (const p of ["pos.sell", "sales.view", "sales.void", "delivery.create", "admin.view", "accounts.view", "accounts.order", "accounts.payment"] as const) expect(can(taker, p, { branchId: "lhr" })).toBe(false);
+    expect(homePath(taker, true)).toBe("/pos");
+    expect(homePath(cashier, true)).toBe("/pos");
+    expect(homePath(cashier, false)).toBe("/branch");
+    expect(homePath(manager, true)).toBe("/pos"); // unchanged: managers start at the till
+    expect(homePath(auditor, true)).toBe("/admin");
+    expect(homePath({ ...manager, revokes: ["pos.sell", "order.take"] }, true)).toBe("/admin");
+  });
+  it("per-user grants and revokes change what a role may do (Super Admin is never limited)", () => {
+    const c2: Actor = { ...cashier, grants: ["reports.view", "accounts.view"], revokes: ["discount.apply"] };
+    expect(can(cashier, "reports.view")).toBe(false);
+    expect(can(c2, "reports.view")).toBe(true);
+    expect(can(c2, "accounts.view")).toBe(true);
+    expect(can(c2, "discount.apply")).toBe(false);
+    expect(can(c2, "pos.sell", { branchId: "fsd" })).toBe(false); // branch scope still applies
+    const t2: Actor = { id: "t", role: "ORDER_TAKER", branchIds: ["lhr"], grants: ["pos.sell"] };
+    expect(can(t2, "pos.sell", { branchId: "lhr" })).toBe(true);
+    // A permission that is not adjustable cannot be granted per user
+    expect(can({ ...cashier, grants: ["user.manage", "settings.manage"] }, "user.manage")).toBe(false);
+    expect(can({ ...admin, revokes: ["pos.sell"] }, "pos.sell", { branchId: "lhr" })).toBe(true);
+  });
+  it("permission changes are stored relative to the role, and a manager cannot grant what they lack", () => {
+    const r = permissionChanges(admin, "CASHIER", ["pos.sell", "receipt.reprint", "delivery.create", "delivery.view", "delivery.update", "stock.view", "sales.view", "reports.view"], null);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.grants).toEqual(["reports.view"]);
+      expect(r.revokes).toEqual(["discount.apply"]);
+    }
+    expect(grantablePermissions(manager)).not.toContain("accounts.manage");
+    const m = permissionChanges(manager, "CASHIER", ["accounts.manage"], null);
+    if (m.ok) expect(m.grants).not.toContain("accounts.manage");
+    expect(permissionChanges(admin, "CASHIER", ["user.manage"], null).ok).toBe(false);
   });
 });

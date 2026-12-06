@@ -8,7 +8,7 @@ import type { NavItem } from "@/components/layout/admin-nav";
 
 const tab = "rounded-lg px-2.5 py-1.5 hover:bg-white/10 aria-[current=page]:bg-white/15 aria-[current=page]:font-semibold";
 
-type Current = "pos" | "deliveries" | "sales" | "printer" | "stock";
+type Current = "pos" | "deliveries" | "sales" | "printer" | "stock" | "orders";
 
 /**
  * Header of the till screens (billing, delivery orders, bills, stock).
@@ -19,13 +19,17 @@ export function TillHeader({ user, current }: { user: SessionUser & { branch: No
   const b = { branchId: user.branch.id };
   const canDelivery = can(user, "delivery.view", b);
   const canStock = can(user, "stock.view", b);
-  const isAdmin = user.role !== "CASHIER";
+  const canSell = can(user, "pos.sell", b);
+  const canOrders = can(user, "order.take", b) || canSell;
+  const canBills = can(user, "sales.view", b);
+  const isAdmin = can(user, "admin.view");
   const at = (c: Current) => (current === c ? "page" : undefined);
 
   const items: NavItem[] = [
-    { href: "/pos", label: "Billing (new sale)", icon: "pos", group: "Till" },
+    { href: "/pos", label: canSell ? "Billing (new sale)" : "New order", icon: "pos", group: "Till" },
+    ...(canOrders ? [{ href: "/orders", label: canSell ? "Waiting orders" : "My orders", icon: "content", group: "Till" }] : []),
     ...(canDelivery ? [{ href: "/deliveries", label: "Delivery orders", icon: "truck", group: "Till" }] : []),
-    { href: "/sales", label: "Today's bills", icon: "receipt", group: "Till" },
+    ...(canBills ? [{ href: "/sales", label: "Today's bills", icon: "receipt", group: "Till" }] : []),
     ...(canStock
       ? [
           { href: "/stock", label: "Branch stock", icon: "boxes", group: "Stock" },
@@ -38,11 +42,12 @@ export function TillHeader({ user, current }: { user: SessionUser & { branch: No
     ...(isAdmin ? [{ href: "/admin", label: "Admin panel", icon: "overview", group: "Admin" }] : []),
   ];
   const tabs: MobileTab[] = [
-    { href: "/pos", label: "Billing", icon: "pos" },
+    { href: "/pos", label: canSell ? "Billing" : "New order", icon: "pos" },
+    ...(canOrders ? [{ href: "/orders", label: canSell ? "Orders" : "My orders", icon: "content" }] : []),
     ...(canDelivery ? [{ href: "/deliveries", label: "Delivery", icon: "truck" }] : []),
-    { href: "/sales", label: "Bills", icon: "receipt" },
+    ...(canBills ? [{ href: "/sales", label: "Bills", icon: "receipt" }] : []),
     ...(canStock ? [{ href: "/stock", label: "Stock", icon: "boxes", match: ["/stock/history"] }] : []),
-  ];
+  ].slice(0, 4);
 
   return (
     <>
@@ -66,8 +71,13 @@ export function TillHeader({ user, current }: { user: SessionUser & { branch: No
         <nav aria-label="Till" className="hidden shrink-0 items-center gap-0.5 text-sm lg:flex">
           <InstallApp />
           <Link href="/pos" aria-current={at("pos")} className={tab}>
-            Billing
+            {canSell ? "Billing" : "New order"}
           </Link>
+          {canOrders && (
+            <Link href="/orders" aria-current={at("orders")} className={tab}>
+              {canSell ? "Orders" : "My orders"}
+            </Link>
+          )}
           {canDelivery && (
             <Link href="/deliveries" aria-current={at("deliveries")} className={tab}>
               Delivery
@@ -78,9 +88,11 @@ export function TillHeader({ user, current }: { user: SessionUser & { branch: No
               Stock
             </Link>
           )}
-          <Link href="/sales" aria-current={at("sales")} className={tab}>
-            Bills
-          </Link>
+          {canBills && (
+            <Link href="/sales" aria-current={at("sales")} className={tab}>
+              Bills
+            </Link>
+          )}
           <Link href="/pos/printer" aria-current={at("printer")} className={tab}>
             Printer
           </Link>

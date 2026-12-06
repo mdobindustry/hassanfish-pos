@@ -360,3 +360,76 @@ Printing was verified with print recorders and a simulated serial port. **No phy
   - Installed 1.1.0 apps show the new screens without reinstalling, because both load the live site.
 
 **Not done here:** real-device checks of the APK and EXE on a physical phone or PC. There is no emulator or Wine in the container.
+
+## Roles, order taker and hotel & restaurant accounts (6 Dec 2026, branch `feature/roles-accounts`)
+
+**What changed**
+- **Roles and permissions**
+  - New role **Order Taker**.
+  - Per-user permissions: the admin ticks or unticks 17 adjustable permissions per user. They are stored as grants and revokes against the role, and a manager can only grant what they hold.
+  - All checks run on the server in `can()`, reloaded from the database on every request. They apply to server actions, pages and `/api/pos/catalog`.
+  - Cashiers and order takers start at the till and get `/denied` on `/admin`.
+- **Order taker screen**
+  - The same fast till in *order mode*: bigger product buttons, + / − quantity buttons, **Send order** and **Delivery order**.
+  - Delivery orders require name, phone and address.
+  - After sending: a big order number, **Print order slip**, and **My orders** (Waiting, Billed with the receipt number, or Cancelled).
+- **Cashier**
+  - A **🧾 Waiting orders** counter that refreshes every 15 s.
+  - **Open & bill** loads the order (with a yellow banner) into the normal bill or delivery form.
+  - The ticket is claimed inside the sale or delivery transaction, so it is billed once only.
+- **Hotel & Restaurant Accounts** (admin section)
+  - Accounts get numbers HR-0001… and hold every field requested, including a previous balance.
+  - **Daily orders:** the stock branch, agreed rates, g → kg entry, extra charges, Delivered now or Pending, and an optional payment.
+  - Payments allow several per account; a wrong one is voided, not deleted.
+  - Corrections move only the quantity difference in stock; cancelling returns the stock.
+  - Ledger with running balance; per-order Paid / Partly paid / Unpaid status (oldest dues are cleared first).
+  - Account dashboard with tabs: ledger, orders, payments and products.
+  - **Printable statements** (ledger, payment history, outstanding) for any period, with Print and Save as PDF.
+  - **Account reports:** consolidated, date-wise, product-wise and payment history, with period and customer filters.
+  - An outstanding-balances card on the dashboard.
+- **Backup** (format v2) now includes accounts, account orders and items, payments, tickets and users' permission lists. The data clean-up never deletes account records.
+- **Database migration** `20261207090000_roles_accounts` is **additive only**: new enum values, new tables, new nullable or defaulted columns, and one new unique index on `StockMovement`. No column or table is dropped or changed.
+
+**Tests**
+- **Vitest 105/105** (was 85). New tests:
+  - `tests/unit/accounts-ledger.test.ts`: balance, a date-range statement with brought-forward balance, same-day ordering, oldest-first payment status, report presets.
+  - `tests/unit/permissions.test.ts`: order-taker limits, home screens, grants and revokes, Super Admin never limited, managers cannot grant what they lack.
+  - `tests/integration/roles-accounts.test.ts`, against a real Postgres. Tickets:
+    - concurrent duplicate sends make one ticket;
+    - no stock moves on a ticket;
+    - a cashier sees it, an order taker cannot bill;
+    - a second bill of the same ticket is refused.
+  - The same file, accounts:
+    - only admins create accounts;
+    - a delivered order deducts from its own branch once (concurrent retries included);
+    - cashiers, order takers and other-branch managers are refused;
+    - a pending order moves no stock until delivered, and concurrent delivery deducts once;
+    - an edit moves only the difference and a stale edit is refused;
+    - payments reduce the balance, retries count once and voiding restores it (admin only);
+    - a payment taken with an order is linked;
+    - a cancel returns stock once;
+    - the consolidated report equals the ledgers.
+- **New browser test `tests/e2e/roles-accounts.mjs`: 13/13 steps pass.** It covers:
+  1. The admin creates a cashier (with an extra permission) and an order taker through the UI; the role defaults and the **Custom permissions** badge appear.
+  2. The order taker (tablet 820×1180) lands on the order screen with no billing button, and `/admin` and `/admin/accounts` are denied.
+  3. The order taker sends an order with + / − buttons, the slip prints (number and items checked) and no stock moves.
+  4. The cashier lands on the POS, sees **Waiting orders: 1**, opens and bills it, and the bill prints. Stock moves once, the ticket is linked to the sale, and `/admin` is denied.
+  5. The order taker sees the order as billed (LHR-000001).
+  6. The admin revokes billing; the cashier's next catalogue request gets **403** from the server. Billing is then restored.
+  7. The admin adds a hotel account (HR-0001, previous balance Rs 5,000).
+  8. Order: 12,500 g → 12.5 kg at an edited rate of Rs 750, plus 4 packets and Rs 300 charges, totalling **Rs 11,475**. Stock leaves Lahore only (Faisalabad untouched) and the delivery slip prints.
+  9. The ledger shows Rs 16,475. A payment of Rs 10,000 by bank transfer brings it to **Rs 6,475**.
+  10. A statement for 2–31 Dec shows the previous balance carried forward (Rs 16,475), the payment and a closing balance of Rs 6,475, and prints. The outstanding statement shows Rs 6,475.
+  11. The consolidated report and the dashboard card show Rs 6,475 outstanding.
+  12. Cancelling the order returns all its stock and the balance becomes an advance.
+  13. At phone width (390 px), the accounts list, account page, statement and reports have no sideways scrolling.
+- **Earlier suites:**
+  - Unchanged and passing: phase2, pwa, delivery, inventory, reports, final, apps.
+  - phase1 passes after one expected update: a manager can now add *Cashier* and *Order Taker*.
+  - It also caught a regression, which was fixed: admins and managers start at the till again, as before. Only users who cannot sell or take orders (e.g. auditors) start at the dashboard.
+- **`tests/e2e/screens.mjs`** covers the new pages at phone, phone-landscape, tablet and desktop sizes: 15 account pages, `/orders` for the cashier, and the order taker's `/pos`, order sheet and `/orders`.
+- tsc, eslint and the production build are clean.
+
+**Not tested here**
+- Printing on a physical thermal printer or real phone. Printing is checked through the browser print path.
+- The production database. It is not reachable from the build container; Vercel applies the additive migration on deploy.

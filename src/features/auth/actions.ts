@@ -9,6 +9,7 @@ import { rateLimit } from "@/lib/security/rate-limit";
 import { getClientIp } from "@/lib/security/request";
 import { loginSchema, passwordSchema } from "@/lib/validation/auth";
 import { writeAudit } from "@/lib/audit";
+import { homePath, type Role } from "@/lib/permissions";
 
 export type LoginState = { error?: string };
 
@@ -57,13 +58,12 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   await writeAudit({ actorId: user.id, action: "auth.login", entityType: "User", entityId: user.id, branchId, metadata: { ip } });
 
   if (user.mustChangePassword) redirect("/account/password");
-  redirect(homeFor(user.role, !!branchId));
+  redirect(homeFor(user, !!branchId));
 }
 
-/** Auditors work in reports; everyone else starts at the till (after choosing a branch if needed). */
-function homeFor(role: string, hasBranch: boolean) {
-  if (role === "AUDITOR") return "/admin";
-  return hasBranch ? "/pos" : "/branch";
+/** Admin, managers and auditors start at their dashboard; cashiers and order takers at the till. */
+function homeFor(user: { id: string; role: Role; grantedPermissions?: string[]; revokedPermissions?: string[]; grants?: string[]; revokes?: string[] }, hasBranch: boolean) {
+  return homePath({ id: user.id, role: user.role, branchIds: [], grants: user.grants ?? user.grantedPermissions, revokes: user.revokes ?? user.revokedPermissions }, hasBranch);
 }
 
 export async function logoutAction() {
@@ -81,7 +81,7 @@ export async function selectBranchAction(formData: FormData) {
   await setSessionBranch(user.sessionId, branchId);
   await writeAudit({ actorId: user.id, action: "auth.branch_select", entityType: "Branch", entityId: branchId, branchId });
   const next = String(formData.get("next") ?? "");
-  redirect(next === "/admin" ? "/admin" : user.role === "AUDITOR" ? "/admin" : "/pos");
+  redirect(next === "/admin" || next === "/pos" ? next : homePath(user, true));
 }
 
 export type PasswordState = { error?: string; ok?: boolean };
@@ -103,5 +103,5 @@ export async function changePasswordAction(_prev: PasswordState, formData: FormD
     await tx.session.deleteMany({ where: { userId: user.id, NOT: { id: user.sessionId } } });
     await tx.auditLog.create({ data: { actorId: user.id, action: "auth.password_change", entityType: "User", entityId: user.id } });
   });
-  redirect(homeFor(user.role, !!user.branch));
+  redirect(homeFor(user, !!user.branch));
 }

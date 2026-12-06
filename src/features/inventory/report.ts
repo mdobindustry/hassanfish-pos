@@ -36,7 +36,7 @@ export type StockRow = {
 
 export type StockFilter = { branchIds: string[] | null; from?: Date; to?: Date; categoryId?: string; q?: string };
 
-const SOLD = new Set(["SALE", "DELIVERY", "SALE_VOID", "DELIVERY_CANCEL", "SALE_EDIT", "DELIVERY_EDIT"]);
+const SOLD = new Set(["SALE", "DELIVERY", "SALE_VOID", "DELIVERY_CANCEL", "SALE_EDIT", "DELIVERY_EDIT", "ACCOUNT_ORDER", "ACCOUNT_ORDER_CANCEL", "ACCOUNT_ORDER_EDIT"]);
 
 export function stockStatus(current: Dec, reorder: Dec | null, totalReceived: Dec): StockStatus {
   if (current.lessThan(0)) return "SHORT";
