@@ -4,8 +4,8 @@
  *
  * What is cached (nothing else is touched, so admin pages, sign-in and APIs are never stored):
  *  - /_next/static/*, /icons/*, /logo.webp, manifest   → cache-first (immutable build files)
- *  - the till page /pos (navigation)                    → network-first, cached copy when offline
- *  - /api/pos/catalog (products/prices of the branch)   → network-first, cached copy when offline
+ *  - the till page /pos (navigation)                    → network-first, cached copy when offline or after 4 s
+ *  - /api/pos/catalog (products/prices of the branch)   → network-first, cached copy when offline or after 5 s
  *  - /offline                                           → shown for other pages while offline
  * Signed-in data (till page, catalogue) is deleted on sign-out and on the sign-in page.
  */
@@ -54,19 +54,21 @@ async function cacheFirst(request) {
   return res;
 }
 
-async function networkFirst(request, key) {
+// Network first; on a slow or weak connection (no answer within a few seconds) the cached copy is
+// used so the till still opens fast. The network answer still refreshes the cache in the background.
+async function networkFirst(request, key, waitMs) {
   const cache = await caches.open(USER);
-  try {
-    const res = await fetch(request);
+  const network = fetch(request).then(async (res) => {
     // Only keep real pages/data: not redirects to /login, not errors.
     if (res.ok && !res.redirected) await cache.put(key, res.clone());
     else if (res.status === 401 || (res.redirected && new URL(res.url).pathname.startsWith("/login"))) await cache.delete(key);
     return res;
-  } catch (err) {
-    const hit = await cache.match(key);
-    if (hit) return hit;
-    throw err;
-  }
+  });
+  const cached = await cache.match(key);
+  if (!cached) return network;
+  const timer = new Promise((resolve) => setTimeout(() => resolve(null), waitMs));
+  const first = await Promise.race([network.catch(() => null), timer]);
+  return first || cached;
 }
 
 self.addEventListener("fetch", (event) => {
@@ -80,12 +82,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.pathname === "/api/pos/catalog") {
-    event.respondWith(networkFirst(request, "/api/pos/catalog"));
+    event.respondWith(networkFirst(request, "/api/pos/catalog", 5000));
     return;
   }
   if (request.mode === "navigate") {
     if (url.pathname === "/pos") {
-      event.respondWith(networkFirst(request, "/pos").catch(() => caches.match("/offline")));
+      event.respondWith(networkFirst(request, "/pos", 4000).catch(() => caches.match("/offline")));
     } else {
       // Every other page goes to the network only; offline it shows the generic offline page.
       event.respondWith(fetch(request).catch(() => caches.match("/offline")));

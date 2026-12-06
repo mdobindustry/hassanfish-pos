@@ -83,6 +83,8 @@ export async function saveAccount(actor: Actor, input: unknown): Promise<Result<
     openingBalance: money(v.openingBalance).toFixed(2),
     branchId: v.branchId,
     isActive: v.isActive,
+    // Turning an archived account back on un-archives it.
+    ...(v.isActive && { archivedAt: null }),
     notes: v.notes,
   };
   if (v.id) {
@@ -454,7 +456,9 @@ export async function listAccounts(opts: { q?: string; status?: string }) {
   const rows = await db.businessAccount.findMany({
     where: {
       ...(opts.status === "active" && { isActive: true }),
-      ...(opts.status === "inactive" && { isActive: false }),
+      ...(opts.status === "inactive" && { isActive: false, archivedAt: null }),
+      ...(opts.status === "archived" && { archivedAt: { not: null } }),
+      ...(opts.status === "current" && { archivedAt: null }),
       ...(q && { OR: [{ name: { contains: q, mode: "insensitive" } }, { contactName: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }, { whatsapp: { contains: q } }, { location: { contains: q, mode: "insensitive" } }, ...(number ? [{ number }] : [])] }),
     },
     orderBy: [{ isActive: "desc" }, { name: "asc" }],
@@ -463,6 +467,58 @@ export async function listAccounts(opts: { q?: string; status?: string }) {
   });
   const bal = await balances(rows.map((r) => r.id));
   return rows.map((r) => ({ ...r, ...bal.get(r.id)! }));
+}
+
+/* ───────────────────────────── Status / delete ───────────────────────────── */
+
+export type AccountStatus = "active" | "inactive" | "archived";
+
+/**
+ * Active / Inactive / Archived. Inactive and archived accounts take no new orders (payments are still
+ * accepted, so an old balance can be collected). Orders, payments and the ledger are never touched.
+ */
+export async function setAccountStatus(actor: Actor, id: string, status: AccountStatus): Promise<Result<{ balance: string }>> {
+  if (!can(actor, "accounts.manage")) return { ok: false, error: "You are not allowed to change accounts." };
+  const a = await db.businessAccount.findUnique({ where: { id } });
+  if (!a) return { ok: false, error: "Account not found." };
+  const data = status === "active" ? { isActive: true, archivedAt: null } : status === "inactive" ? { isActive: false, archivedAt: null } : { isActive: false, archivedAt: a.archivedAt ?? new Date() };
+  const balance = (await balances([id])).get(id)!.balance;
+  await db.$transaction(async (tx) => {
+    await tx.businessAccount.update({ where: { id }, data });
+    await writeAudit({ actorId: actor.id, action: `account.${status === "active" ? "activate" : status === "inactive" ? "deactivate" : "archive"}`, entityType: "BusinessAccount", entityId: id, metadata: { name: a.name, balance } }, tx);
+  });
+  return { ok: true, balance };
+}
+
+/** What stops an account from being deleted for good (orders, payments, an opening or current balance). */
+export async function accountDeleteBlockers(id: string) {
+  const [orders, payments, a] = await Promise.all([db.accountOrder.count({ where: { accountId: id } }), db.accountPayment.count({ where: { accountId: id } }), db.businessAccount.findUnique({ where: { id }, select: { openingBalance: true } })]);
+  const balance = (await balances([id])).get(id)?.balance ?? "0.00";
+  const reasons: string[] = [];
+  if (orders) reasons.push(`${orders} order(s)`);
+  if (payments) reasons.push(`${payments} payment(s)`);
+  if (a && !a.openingBalance.isZero()) reasons.push("a previous balance");
+  if (!d(balance).isZero()) reasons.push(`an outstanding balance of Rs ${balance}`);
+  return { orders, payments, balance, reasons };
+}
+
+/** Permanently deletes an account only when it has no history at all. Otherwise it must be archived. */
+export async function deleteAccount(actor: Actor, id: string): Promise<Result> {
+  if (!can(actor, "accounts.manage")) return { ok: false, error: "You are not allowed to delete accounts." };
+  const a = await db.businessAccount.findUnique({ where: { id } });
+  if (!a) return { ok: false, error: "Account not found." };
+  const b = await accountDeleteBlockers(id);
+  if (b.reasons.length) return { ok: false, error: `This account has ${b.reasons.join(", ")}, so it cannot be deleted. Archive it instead — its history stays available.` };
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.businessAccount.delete({ where: { id } });
+      await writeAudit({ actorId: actor.id, action: "account.delete", entityType: "BusinessAccount", entityId: id, metadata: { name: a.name, number: a.number } }, tx);
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && (e.code === "P2003" || e.code === "P2014")) return { ok: false, error: "This account has records linked to it, so it cannot be deleted. Archive it instead." };
+    throw e;
+  }
+  return { ok: true };
 }
 
 /** Everything the account page needs: the account, its orders and payments (ledger rows) and branch names. */

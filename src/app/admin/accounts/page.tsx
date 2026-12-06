@@ -4,7 +4,7 @@ import { requirePermission } from "@/lib/auth/guard";
 import { can } from "@/lib/permissions";
 import { param } from "@/lib/search-params";
 import { d, formatRs } from "@/lib/calculations/money";
-import { ActiveBadge, LinkButton, PageHeader, Table, td, th } from "@/components/ui";
+import { ActiveBadge, Badge, LinkButton, Notice, PageHeader, Table, td, th } from "@/components/ui";
 import { FilterPanel } from "@/components/ui/filter-panel";
 import { listAccounts } from "@/features/accounts/service";
 import { accountNo, KIND_LABEL, niceDay } from "@/features/accounts/format";
@@ -35,6 +35,7 @@ export default async function AccountsPage({ searchParams }: PageProps<"/admin/a
           </>
         }
       />
+      {param(sp, "deleted") && <Notice>Account deleted.</Notice>}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Accounts shown" value={String(rows.length)} />
         <StatCard label="Total outstanding" value={formatRs(outstanding.toFixed(2))} tone="red" testId="total-outstanding" />
@@ -52,7 +53,9 @@ export default async function AccountsPage({ searchParams }: PageProps<"/admin/a
             <select name="status" defaultValue={status} className={sel}>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
-              <option value="all">All</option>
+              <option value="archived">Archived</option>
+              <option value="current">Active &amp; inactive</option>
+              <option value="all">All (incl. archived)</option>
             </select>
           </label>
           <button className="mt-auto h-10 rounded-lg bg-navy-900 px-5 text-sm font-semibold text-white hover:bg-navy-800">Search</button>
@@ -99,7 +102,7 @@ export default async function AccountsPage({ searchParams }: PageProps<"/admin/a
             </td>
             <td className={`${td} text-muted`}>{r.lastOrder ? niceDay(r.lastOrder) : "—"}</td>
             <td className={td}>
-              <ActiveBadge active={r.isActive} />
+              {r.archivedAt ? <Badge tone="gray">Archived</Badge> : <ActiveBadge active={r.isActive} />}
             </td>
           </tr>
         ))}

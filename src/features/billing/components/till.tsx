@@ -7,7 +7,7 @@ import type { SaleSummary } from "@/features/billing/checkout";
 import type { TillCategory, TillItem } from "@/features/billing/catalog";
 import { d, formatQty, formatRs, type Decimal } from "@/lib/calculations/money";
 import type { Num, RoundingRule } from "@/lib/calculations/money";
-import { idbStore, memoryStore, QUEUE_EVENT, syncPending, type QueuedSale, type SaleStore } from "@/features/offline/queue";
+import { acceptTodaysPrices, idbStore, memoryStore, QUEUE_EVENT, syncPending, type QueuedSale, type SaleStore } from "@/features/offline/queue";
 import { CameraScanButton } from "./camera-scanner";
 import { DeliveryDialog, DeliveryDone, type DeliveryDoneData } from "@/features/delivery/components/delivery-dialog";
 import { ReceiptPaper } from "@/features/printing/papers";
@@ -186,6 +186,7 @@ export function Till({
   const store = useMemo<SaleStore>(() => (typeof indexedDB !== "undefined" ? idbStore() : memoryStore()), []);
   const [queue, setQueue] = useState<QueuedSale[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const [lastSynced, setLastSynced] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const syncLock = useRef(false);
   const refreshQueue = useCallback(async () => {
@@ -204,8 +205,10 @@ export function Till({
         const run = () => syncPending(store, userId, (u, init) => fetch(u, init), { includeFailed });
         // One tab at a time (several open tabs must not send the same sale in parallel; the server would still dedupe).
         const out = navigator.locks ? await navigator.locks.request("hfs-pos-sync", run) : await run();
-        if (out.synced.length) setNotice({ tone: "info", text: `${out.synced.length} offline sale(s) sent: ${out.synced.map((s) => s.receiptNo).join(", ")}` });
-        if (out.stopped === "signed-out") setNotice({ tone: "error", text: "Sign in again to send the offline sales." });
+        if (out.synced.length) setLastSynced(true);
+        if (out.synced.length) setNotice({ tone: "info", text: `Synced ${out.synced.length} offline order(s): ${out.synced.map((s) => s.receiptNo).join(", ")}` });
+        if (out.failed) setNotice({ tone: "error", text: `${out.failed} offline order(s) could not be synced — tap the queue chip to see why.` });
+        if (out.stopped === "signed-out") setNotice({ tone: "error", text: "Sign in again to send the offline orders." });
         if (out.synced.length) void loadCatalog();
       } finally {
         syncLock.current = false;
@@ -571,14 +574,19 @@ export function Till({
             {orderMode && <span className="rounded-full bg-sky-100 px-2.5 py-1 text-sky-900">Order taking · orders go to the cashier</span>}
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${online ? "bg-emerald-50 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
               <span aria-hidden className={`size-2 rounded-full ${online ? "bg-emerald-500" : "bg-amber-500"}`} />
-              {online ? "Online" : "Offline — sales are kept on this device"}
+              {online ? "Online" : "Offline — orders are kept on this device"}
             </span>
             {queue.length > 0 && (
-              <button type="button" onClick={() => setShowQueue(true)} className={`rounded-full px-2.5 py-1 ${failedCount ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>
-                {pendingCount > 0 && `${pendingCount} not synced`}
+              <button type="button" onClick={() => setShowQueue(true)} className={`rounded-full px-2.5 py-1 ${failedCount ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`} data-testid="sync-chip">
+                {pendingCount > 0 && `${pendingCount} pending sync`}
                 {pendingCount > 0 && failedCount > 0 && " · "}
-                {failedCount > 0 && `${failedCount} need attention`}
+                {failedCount > 0 && `${failedCount} sync failed`}
               </button>
+            )}
+            {queue.length === 0 && online && lastSynced && (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800" data-testid="sync-chip">
+                ✓ All synced
+              </span>
             )}
             {queue.length > 0 && online && (
               <button type="button" disabled={syncing} onClick={() => void syncNow(true)} className="rounded-full bg-navy-900 px-3 py-1 text-white disabled:opacity-50">
@@ -837,7 +845,7 @@ export function Till({
           }}
         />
       )}
-      {showQueue && <QueueDialog queue={queue} online={online} syncing={syncing} onSync={() => void syncNow(true)} onClose={() => setShowQueue(false)} />}
+      {showQueue && <QueueDialog queue={queue} online={online} syncing={syncing} onSync={() => void syncNow(true)} onAccept={(id) => void acceptTodaysPrices(store, id).then(() => syncNow())} onClose={() => setShowQueue(false)} />}
 
       {editing && (
         <QtyDialog
@@ -891,6 +899,21 @@ export function Till({
             setDeliveryDone({ ...data, receipt: { ...r, total: s.total, payments: [{ label: pay, amount: s.total }], change: null } });
           }}
           onPricesChanged={() => void loadCatalog()}
+          saveOffline={async (customer) => {
+            const createdAt = new Date().toISOString();
+            const payload = {
+              idempotencyKey: billKey,
+              branchId,
+              offlineAt: createdAt,
+              lines: live.map((l) => ({ productId: l.item.productId, variantId: l.item.variantId, quantity: l.quantity, openPrice: l.item.price === null ? l.openPrice : null })),
+              discount,
+              expectedTotal: totals.grandTotal.toFixed(2),
+              ...(ticket && { ticketId: ticket.id }),
+              customer,
+            };
+            await store.put({ id: billKey, kind: "delivery", userId, branchId, createdAt, payload, display: { total: totals.grandTotal.toFixed(2), items: live.length, change: "0", label: `Delivery · ${customer.customerPhone}` }, status: "pending", attempts: 0 });
+            return billKey.slice(0, 8).toUpperCase();
+          }}
         />
       )}
       {modal === "pay" && (
@@ -1190,22 +1213,30 @@ function DoneScreen({ done, onNew }: { done: Done; onNew: () => void }) {
   );
 }
 
-function QueueDialog({ queue, online, syncing, onSync, onClose }: { queue: QueuedSale[]; online: boolean; syncing: boolean; onSync: () => void; onClose: () => void }) {
+function QueueDialog({ queue, online, syncing, onSync, onAccept, onClose }: { queue: QueuedSale[]; online: boolean; syncing: boolean; onSync: () => void; onAccept: (id: string) => void; onClose: () => void }) {
   return (
-    <Dialog title="Sales on this device" onClose={onClose}>
-      <p className="text-sm text-muted">Made without internet. They are sent automatically when the connection is back; nothing is sent twice.</p>
+    <Dialog title="Orders waiting to sync" onClose={onClose}>
+      <p className="text-sm text-muted">Sales and delivery orders made without internet. They stay on this device until the server confirms them, are sent automatically when the connection is back, and are never sent twice.</p>
       <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
         {queue.map((q) => (
           <li key={q.id} className="px-3 py-2 text-sm">
             <div className="flex justify-between gap-2">
-              <span className="font-mono">{q.id.slice(0, 8).toUpperCase()}</span>
+              <span>
+                <span className="font-mono">{q.id.slice(0, 8).toUpperCase()}</span>
+                <span className="ms-2 text-xs font-semibold text-navy-900">{q.display.label ?? "Sale"}</span>
+              </span>
               <span className="font-semibold tabular-nums">{formatRs(q.display.total)}</span>
             </div>
             <div className="flex justify-between gap-2 text-xs text-muted">
               <span>{new Date(q.createdAt).toLocaleString("en-PK", { timeZone: "Asia/Karachi" })} · {q.display.items} item(s)</span>
-              <span className={q.status === "failed" ? "font-semibold text-brand-red" : ""}>{q.status === "failed" ? "Needs attention" : "Pending"}</span>
+              <span className={q.status === "failed" ? "font-semibold text-brand-red" : "font-semibold text-amber-800"} data-testid="queue-status">{q.status === "failed" ? "Sync failed" : "Pending sync"}</span>
             </div>
             {q.error && <p className="mt-1 text-xs font-semibold text-brand-red">{q.error} — show this to a manager.</p>}
+            {q.status === "failed" && q.pricesChanged && (
+              <button type="button" disabled={!online || syncing} onClick={() => onAccept(q.id)} className="mt-2 h-10 w-full rounded-lg border border-navy-900 text-sm font-semibold text-navy-900 disabled:opacity-40">
+                Send with today&apos;s prices (tell the rider the new amount)
+              </button>
+            )}
           </li>
         ))}
       </ul>

@@ -111,6 +111,7 @@ enum StockMovementType {
   ACCOUNT_ORDER // hotel / restaurant order delivered (−)
   ACCOUNT_ORDER_CANCEL // hotel / restaurant order cancelled after delivery: stock back (+)
   ACCOUNT_ORDER_EDIT // hotel / restaurant order corrected after delivery: the difference (±)
+  RAW_ISSUE // ready stock made from bulk / raw stock (Bulk Purchase → Issue) (+)
 }
 
 /// Order taken by an order taker (or cashier), waiting to be billed at the till.
@@ -160,6 +161,11 @@ model User {
   failedLogins       Int       @default(0)
   lockedUntil        DateTime?
   lastLoginAt        DateTime?
+  /// Optional contact details (admin only).
+  phone              String?
+  email              String?
+  /// Set when an admin deletes a user who has history: the row stays so sales, invoices and logs keep their "who".
+  deletedAt          DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -179,6 +185,9 @@ model User {
   tickets         OrderTicket[]    @relation("TicketCreatedBy")
   accountOrders   AccountOrder[]   @relation("AccountOrderCreatedBy")
   accountPayments AccountPayment[] @relation("AccountPaymentReceivedBy")
+  bulkPurchases   BulkPurchase[]   @relation("BulkPurchaseBy")
+  rawIssues       RawIssue[]       @relation("RawIssueBy")
+  rawMoves        RawMovement[]    @relation("RawMovementBy")
 
   @@index([role])
 }
@@ -255,6 +264,7 @@ model Branch {
   transfers     StockTransfer[]
   tickets       OrderTicket[]
   accounts      BusinessAccount[]
+  rawIssues     RawIssue[]
   accountOrders AccountOrder[]
 }
 
@@ -300,6 +310,7 @@ model Product {
   stock         BranchStock[]
   movements     StockMovement[]
   accountItems  AccountOrderItem[]
+  rawIssues     RawIssue[]
 
   @@index([categoryId])
   @@index([isActive, archivedAt])
@@ -514,6 +525,7 @@ model DeliveryOrder {
   @@index([branchId, createdAt])
   @@index([status, branchId])
   @@index([customerPhone])
+  @@index([createdAt])
 }
 
 /// Immutable copy of what was ordered, at the price of that moment.
@@ -717,6 +729,8 @@ model StockMovement {
   accountOrderId  String?
   /// ACCOUNT_ORDER_EDIT: which correction (1, 2, …) of the order; 0 otherwise.
   revision        Int               @default(0)
+  /// RAW_ISSUE: the bulk-stock issue that produced this ready stock.
+  rawIssueId      String?
   reason          String?
   createdById     String
   createdAt       DateTime          @default(now())
@@ -740,6 +754,11 @@ model StockMovement {
   @@index([branchId, productId, variantKey])
   @@index([returnOfSaleId])
   @@index([transferId])
+  @@index([saleId])
+  @@index([deliveryOrderId])
+  @@index([accountOrderId])
+  @@index([rawIssueId])
+  @@index([createdAt])
 }
 
 /// One admin correction of an invoice or delivery order: what it was, what it became, who, when and why.
@@ -822,6 +841,8 @@ model BusinessAccount {
   /// Branch that normally supplies this customer (stock is deducted from the branch chosen on each order).
   branchId       String?
   isActive       Boolean     @default(true)
+  /// Archived = stopped doing business; hidden from lists and order entry. History is always kept.
+  archivedAt     DateTime?
   notes          String?
   createdById    String
   createdAt      DateTime    @default(now())
@@ -920,4 +941,141 @@ model AccountPayment {
 
   @@index([accountId, paidOn])
   @@index([paidOn])
+}
+
+// ─── Bulk purchase & raw stock (Mandi) ──────────────────────
+
+/// Units for bulk buying. Weight units are stored in kg, count units in pieces (1 Mann = 40 kg).
+enum BulkUnit {
+  MANN
+  KG
+  GRAM
+  PCS
+  DOZEN
+}
+
+enum RawMoveType {
+  PURCHASE // bulk purchase recorded (+)
+  PURCHASE_EDIT // purchase quantity corrected (±)
+  PURCHASE_RETURN // goods returned to the supplier (−)
+  PURCHASE_VOID // purchase cancelled (−)
+  ISSUE // issued for processing / to a branch (−)
+  ISSUE_CANCEL // issue cancelled (+)
+  ADJUSTMENT // manual correction, e.g. spoilage (±)
+}
+
+/// A raw / bulk item bought at the market, e.g. Beef. Stock is kept in kg (weight) or pieces (count).
+model RawItem {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  /// Unit used to show this item's stock (MANN, KG, PCS, …).
+  unit      BulkUnit @default(KG)
+  /// Current raw stock in the base unit (kg or pcs). Changed only together with a RawMovement.
+  quantity  Decimal  @default(0) @db.Decimal(16, 3)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchases BulkPurchase[]
+  issues    RawIssue[]
+  movements RawMovement[]
+}
+
+model BulkPurchase {
+  id             String    @id @default(cuid())
+  /// Shown as BP-000001.
+  number         Int       @unique @default(autoincrement())
+  idempotencyKey String    @unique
+  itemId         String
+  purchasedAt    DateTime
+  supplier       String?
+  /// As entered (e.g. 30 MANN).
+  quantity       Decimal   @db.Decimal(14, 3)
+  unit           BulkUnit
+  /// Same quantity in the base unit (kg / pcs).
+  baseQuantity   Decimal   @db.Decimal(16, 3)
+  rate           Decimal   @db.Decimal(12, 2)
+  subtotal       Decimal   @db.Decimal(14, 2)
+  expenses       Decimal   @default(0) @db.Decimal(12, 2)
+  grandTotal     Decimal   @db.Decimal(14, 2)
+  /// Returned to the supplier (in the purchase unit) and the money given back.
+  returnedQty    Decimal   @default(0) @db.Decimal(14, 3)
+  returnedAmount Decimal   @default(0) @db.Decimal(14, 2)
+  notes          String?
+  voidedAt       DateTime?
+  voidReason     String?
+  editCount      Int       @default(0)
+  createdById    String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  item      RawItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  createdBy User          @relation("BulkPurchaseBy", fields: [createdById], references: [id], onDelete: Restrict)
+  movements RawMovement[]
+
+  @@index([purchasedAt])
+  @@index([itemId, purchasedAt])
+  @@index([supplier])
+}
+
+enum RawIssueDestination {
+  PROCESSING // cleaned / cut / prepared (output may differ from input)
+  BRANCH // sent to a branch as ready stock
+}
+
+/// Raw stock taken out for processing or for a branch. Output can differ from input (cleaning, cutting loss).
+model RawIssue {
+  id             String              @id @default(cuid())
+  /// Shown as RI-000001.
+  number         Int                 @unique @default(autoincrement())
+  idempotencyKey String              @unique
+  itemId         String
+  issuedAt       DateTime
+  /// Input as entered and in the base unit.
+  quantity       Decimal             @db.Decimal(14, 3)
+  unit           BulkUnit
+  baseQuantity   Decimal             @db.Decimal(16, 3)
+  destination    RawIssueDestination
+  /// Ready stock created (optional): branch + product + output quantity in the product's unit.
+  branchId       String?
+  productId      String?
+  variantId      String?
+  outputQuantity Decimal?            @db.Decimal(14, 3)
+  notes          String?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdById    String
+  createdAt      DateTime            @default(now())
+
+  item      RawItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  branch    Branch?       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  product   Product?      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdBy User          @relation("RawIssueBy", fields: [createdById], references: [id], onDelete: Restrict)
+  movements RawMovement[]
+
+  @@index([issuedAt])
+  @@index([itemId, issuedAt])
+}
+
+/// Every change to raw stock (signed, base unit), with the stock right after it.
+model RawMovement {
+  id           String      @id @default(cuid())
+  itemId       String
+  type         RawMoveType
+  quantity     Decimal     @db.Decimal(16, 3)
+  balanceAfter Decimal     @db.Decimal(16, 3)
+  purchaseId   String?
+  issueId      String?
+  reason       String?
+  createdById  String
+  createdAt    DateTime    @default(now())
+
+  item      RawItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  purchase  BulkPurchase? @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  issue     RawIssue?     @relation(fields: [issueId], references: [id], onDelete: Restrict)
+  createdBy User          @relation("RawMovementBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([itemId, createdAt])
+  @@index([purchaseId])
+  @@index([issueId])
 }

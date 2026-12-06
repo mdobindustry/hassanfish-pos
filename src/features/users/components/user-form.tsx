@@ -6,7 +6,7 @@ import { btn, Card, Checkbox, Field, Input, Select } from "@/components/ui";
 import { useState } from "react";
 import { ADJUSTABLE, ROLE_LABEL, rolePermissions, type Permission, type Role } from "@/lib/permissions";
 
-export type UserValues = { id?: string; username: string; name: string; role: Role; isActive: boolean; branchIds: string[]; grants?: string[]; revokes?: string[] };
+export type UserValues = { id?: string; username: string; name: string; phone?: string | null; email?: string | null; role: Role; isActive: boolean; branchIds: string[]; grants?: string[]; revokes?: string[] };
 
 const ROLE_HINT: Record<Role, string> = {
   SUPER_ADMIN: "Everything: all branches, users, products, stock, reports, hotel accounts and settings.",
@@ -38,6 +38,12 @@ export function UserForm({ values, roles, branches, grantable }: { values: UserV
               </Field>
               <Field label="Username (for sign-in)" htmlFor="username" error={errors.username} required hint="Lowercase, e.g. ali.lhr">
                 <Input id="username" name="username" defaultValue={values.username} autoCapitalize="none" spellCheck={false} aria-invalid={!!errors.username} />
+              </Field>
+              <Field label="Phone" htmlFor="phone" error={errors.phone} hint="Optional">
+                <Input id="phone" name="phone" type="tel" inputMode="tel" defaultValue={values.phone ?? ""} placeholder="0300 1234567" aria-invalid={!!errors.phone} />
+              </Field>
+              <Field label="Email" htmlFor="email" error={errors.email} hint="Optional">
+                <Input id="email" name="email" type="email" defaultValue={values.email ?? ""} aria-invalid={!!errors.email} />
               </Field>
               <Field label="Role" htmlFor="role" error={errors.role} required>
                 <Select

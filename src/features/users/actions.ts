@@ -12,6 +12,7 @@ import { manageableRoles, type Role } from "@/lib/permissions";
 import { passwordSchema, usernameSchema } from "@/lib/validation/auth";
 import { fieldErrorsFrom, type FormState } from "@/lib/form-state";
 import { canManageUser, permissionChanges } from "./rules";
+import { userHistory } from "./history";
 
 const userSchema = z.object({
   id: z.string().optional(),
@@ -22,6 +23,18 @@ const userSchema = z.object({
   isActive: z.boolean(),
   branchIds: z.array(z.string()).max(50),
   password: z.string().optional(),
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .refine((v) => v === "" || /^[+\d][\d\s-]{6,24}$/.test(v), "Enter a phone number like 0300 1234567")
+    .transform((v) => v || null),
+  email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email address")
+    .transform((v) => v || null),
 });
 
 export async function saveUserAction(_prev: FormState, fd: FormData): Promise<FormState> {
@@ -35,6 +48,8 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
     branchIds: fd.getAll("branchIds").map(String),
     password: String(fd.get("password") ?? "") || undefined,
     perms: fd.getAll("perms").map(String),
+    phone: String(fd.get("phone") ?? ""),
+    email: String(fd.get("email") ?? ""),
   });
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fieldErrors: fieldErrorsFrom(parsed.error) };
   const d = parsed.data;
@@ -66,6 +81,7 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
   if (d.id) {
     const target = await db.user.findUnique({ where: { id: d.id }, include: { branches: true } });
     if (!target) return { error: "User not found." };
+    if (target.deletedAt) return { error: "This user was deleted. Restore the user first." };
     if (!canManageUser(actor, { role: target.role, branchIds: target.branches.map((b) => b.branchId) })) redirect("/denied");
     if (target.id === actor.id && (!d.isActive || d.role !== target.role)) return { error: "You cannot deactivate yourself or change your own role." };
     if (target.role === "SUPER_ADMIN" && (d.role !== "SUPER_ADMIN" || !d.isActive)) {
@@ -81,6 +97,8 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
         data: {
           username: d.username,
           name: d.name,
+          phone: d.phone,
+          email: d.email,
           role: d.role,
           isActive: d.isActive,
           grantedPermissions: perm.grants,
@@ -108,6 +126,8 @@ export async function saveUserAction(_prev: FormState, fd: FormData): Promise<Fo
       data: {
         username: d.username,
         name: d.name,
+        phone: d.phone,
+        email: d.email,
         role: d.role,
         isActive: d.isActive,
         grantedPermissions: perm.grants,
@@ -132,4 +152,73 @@ export async function unlockUserAction(fd: FormData) {
   await db.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
   await writeAudit({ actorId: actor.id, action: "user.unlock", entityType: "User", entityId: id });
   revalidatePath(`/admin/users/${id}`);
+}
+
+type ActionResult = { ok: boolean; error?: string; message?: string; redirectTo?: string };
+
+async function loadManaged(id: string) {
+  const actor = await requirePermission("user.manage");
+  const target = await db.user.findUnique({ where: { id }, include: { branches: true } });
+  if (!target || !canManageUser(actor, { role: target.role, branchIds: target.branches.map((b) => b.branchId) })) return { actor, target: null };
+  return { actor, target };
+}
+
+async function lastSuperAdmin(id: string) {
+  return (await db.user.count({ where: { role: "SUPER_ADMIN", isActive: true, deletedAt: null, NOT: { id } } })) === 0;
+}
+
+/** Quick Activate / Deactivate. Deactivated users cannot sign in; everything they did stays. */
+export async function setUserActiveAction(id: string, active: boolean): Promise<ActionResult> {
+  const { actor, target } = await loadManaged(id);
+  if (!target) return { ok: false, error: "User not found or not yours to manage." };
+  if (target.deletedAt) return { ok: false, error: "Restore the user first." };
+  if (target.id === actor.id) return { ok: false, error: "You cannot deactivate yourself." };
+  if (!active && target.role === "SUPER_ADMIN" && (await lastSuperAdmin(target.id))) return { ok: false, error: "Keep at least one active Super Admin." };
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id }, data: { isActive: active, ...(active && { failedLogins: 0, lockedUntil: null }) } });
+    await writeAudit({ actorId: actor.id, action: active ? "user.activate" : "user.deactivate", entityType: "User", entityId: id }, tx);
+  });
+  if (!active) await destroyAllSessionsForUser(id);
+  revalidatePath("/admin/users");
+  return { ok: true, message: active ? "User activated." : "User deactivated. They are signed out and cannot sign in." };
+}
+
+/**
+ * Delete a user. A user with any history (bills, orders, payments, stock moves, log entries) is not
+ * removed: they are deactivated and marked deleted, so every record keeps showing who made it.
+ * Only a user who never did anything is removed for good.
+ */
+export async function deleteUserAction(id: string): Promise<ActionResult> {
+  const { actor, target } = await loadManaged(id);
+  if (!target) return { ok: false, error: "User not found or not yours to manage." };
+  if (target.id === actor.id) return { ok: false, error: "You cannot delete yourself." };
+  if (target.role === "SUPER_ADMIN" && (await lastSuperAdmin(target.id))) return { ok: false, error: "Keep at least one active Super Admin." };
+  const h = await userHistory(id);
+  if (h.total === 0) {
+    await db.$transaction(async (tx) => {
+      await tx.user.delete({ where: { id } });
+      await writeAudit({ actorId: actor.id, action: "user.delete", entityType: "User", entityId: id, metadata: { username: target.username, name: target.name, permanent: true } }, tx);
+    });
+    revalidatePath("/admin/users");
+    return { ok: true, message: "User deleted.", redirectTo: "/admin/users?deleted=1" };
+  }
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id }, data: { isActive: false, deletedAt: new Date() } });
+    await writeAudit({ actorId: actor.id, action: "user.delete", entityType: "User", entityId: id, metadata: { username: target.username, name: target.name, permanent: false, history: h.total } }, tx);
+  });
+  await destroyAllSessionsForUser(id);
+  revalidatePath("/admin/users");
+  return { ok: true, message: "User deleted from the active list. Their history is kept.", redirectTo: `/admin/users/${id}` };
+}
+
+/** Brings a deleted user back (still deactivated: activate when they should sign in again). */
+export async function restoreUserAction(id: string): Promise<ActionResult> {
+  const { actor, target } = await loadManaged(id);
+  if (!target) return { ok: false, error: "User not found or not yours to manage." };
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id }, data: { deletedAt: null } });
+    await writeAudit({ actorId: actor.id, action: "user.restore", entityType: "User", entityId: id }, tx);
+  });
+  revalidatePath("/admin/users");
+  return { ok: true, message: "User restored. Activate them when they should sign in again." };
 }

@@ -490,3 +490,36 @@ Printing was verified with print recorders and a simulated serial port. **No phy
 **Not tested here**
 - Physical thermal printers and real phones; printing is checked through the browser print path.
 - The production database (not reachable from the build container). No migration is needed for this change.
+
+## Users, hotel accounts, bulk purchase & raw stock, offline orders (6 Dec 2026, branch `feature/admin-enhancements`)
+
+**Automated results**
+- Unit + integration (Vitest): **128 / 128 passed**. New:
+  - `tests/integration/admin-enhancements.test.ts`
+    - 30 Mann × 8,000 + 2,000 = 242,000 → 1,200 kg raw stock.
+    - Retries save once; duplicate warning.
+    - Issue 5 Mann → 25 Mann (1,000 kg) remain, Lahore gets 180 kg ready stock; the ready stock can be sold.
+    - Over-issue refused.
+    - Cancel issue reverses both stocks once.
+    - Correction moves the difference, stale edit refused, old values audited.
+    - Returns, wastage; cancelling a purchase whose stock was used is refused.
+    - Sum of raw movements = stock.
+    - User history counts.
+    - Account deactivate / archive / restore / delete blockers.
+  - `tests/unit/purchase-units.test.ts`: units, totals, formatting, user status.
+  - Delivery queue tests added to `tests/unit/offline-queue.test.ts` (endpoint, order numbers, prices-changed → "send with today's prices").
+  - Offline delivery sync tests added to `tests/integration/delivery.test.ts` (keeps the time taken, no duplicates, price change refused until confirmed).
+- Browser end-to-end (Playwright, production build): every suite passed — phase1, phase2, pwa, delivery, inventory, reports, final, apps, roles-accounts, screens, simple-flow, and the new **enhancements** suite:
+  1. User add (phone/email), view, edit (name, contact, role).
+  2. Deactivate (sign-in blocked), activate, delete (no history → removed).
+  3. User with history → soft-deleted, sale still linked, restore.
+  4. Account add / edit / deactivate / archive (balance warning + tick box) / restore; delete refused with a balance.
+  5. Bulk purchase 30 Mann; double click → one purchase; same purchase again → "second purchase?" warning.
+  6. Issue 5 Mann → 25 Mann remain; branch ready stock 180 kg; stock history shows "Made from bulk stock".
+  7. Correction with audit trail; return to supplier; report totals; print; CSV; search by supplier.
+  8. Online sale (tablet).
+  9. Offline sale + offline delivery order → "2 pending sync", slip "PENDING …", nothing on the server yet.
+  10. Back online → "Synced 2 offline order(s)", "All synced", delivery order numbered, stock deducted once; a repeat sync creates nothing.
+  11. New screens at 390 / 820 / 1280 px: no sideways scroll, each page under 5 s on the test server.
+
+**Not tested:** real phones and tablets on real mobile data, real thermal printers, and the live database. The live site gets the two additive migrations (`20261208090000_admin_bulk_purchase`, `20261208091000_perf_indexes`) on deploy.
