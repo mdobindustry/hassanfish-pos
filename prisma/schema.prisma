@@ -311,6 +311,7 @@ model Product {
   movements     StockMovement[]
   accountItems  AccountOrderItem[]
   rawIssues     RawIssue[]
+  menuItems     MenuItem[]
 
   @@index([categoryId])
   @@index([isActive, archivedAt])
@@ -1078,4 +1079,45 @@ model RawMovement {
   @@index([itemId, createdAt])
   @@index([purchaseId])
   @@index([issueId])
+}
+
+/// A section of the Daily Menu on the POS (Fish, Chicken, Beef, Mutton, Other Products…). Separate from
+/// product categories so the quick menu can be arranged without touching the catalogue.
+model MenuSection {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  nameUr    String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  items MenuItem[]
+}
+
+/// One product (or one variant) on the Daily Menu. Removing it from the menu deletes only this row,
+/// never the product. Shared by every branch and every till.
+model MenuItem {
+  id          String   @id @default(cuid())
+  sectionId   String
+  productId   String
+  variantId   String?
+  /// variantId or "" (unique key; NULLs would not be unique)
+  variantKey  String   @default("")
+  /// Optional short name on the menu card (the bill still prints the product name).
+  label       String?
+  sortOrder   Int      @default(0)
+  /// Off = hidden from the quick menu (still sellable from All Products).
+  isEnabled   Boolean  @default(true)
+  /// Pakistan date (YYYY-MM-DD) the item was marked "not available today". It cannot be sold that day
+  /// and is available again automatically the next day.
+  soldOutOn   String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  section MenuSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  product Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, variantKey])
+  @@index([sectionId, sortOrder])
 }

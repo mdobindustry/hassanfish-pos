@@ -523,3 +523,56 @@ Printing was verified with print recorders and a simulated serial port. **No phy
   11. New screens at 390 / 820 / 1280 px: no sideways scroll, each page under 5 s on the test server.
 
 **Not tested:** real phones and tablets on real mobile data, real thermal printers, and the live database. The live site gets the two additive migrations (`20261208090000_admin_bulk_purchase`, `20261208091000_perf_indexes`) on deploy.
+
+## Daily Menu and final integration check (7 Dec 2026, same branch `feature/admin-enhancements`)
+
+**What changed**
+- New **Admin → Menu management** (`/admin/menu`, permission `menu.manage`: Super Admin and Branch Manager, adjustable per user). It covers:
+  - add products from the catalogue search into sections;
+  - on/off;
+  - "available today";
+  - move up/down or to another section;
+  - short card name;
+  - quick price (only for users who can edit products);
+  - remove (keeps the product);
+  - manage sections.
+- POS opens on the **Daily menu**, laid out section by section. **All products** tab with the category chips; search always covers every product.
+- Items marked not available today:
+  - are hidden from the menu and disabled in All products;
+  - are refused by the server for new bills, delivery orders and order tickets;
+  - in offline sales that already happened, are still accepted when they sync.
+- Optional setting **"Do not sell more than the stock left"** (off by default):
+  - checked on the till, with the message "Only 5 pkt … left";
+  - enforced on the server, counting several lines of the same item together.
+- The till refreshes menu/prices/stock every 45 s, when brought back to the screen, after a sale and when the internet returns. Offline it uses the last saved menu. A menu saved on an earlier day shows a chip and its old "not available today" marks are ignored.
+- Menu tables are included in backups. Migration `20261208092000_daily_menu` is additive (2 new tables + 5 starting sections).
+- **Bug fixed during the integration check:** on a double click / retry, the bulk-purchase form could answer "Is this a second purchase?" instead of returning the same purchase. Same-form retries are now recognised.
+
+**Automated results**
+- Vitest: **134 / 134 passed** (5 runs in a row). New `tests/integration/daily-menu.test.ts`:
+  - sections;
+  - add/duplicate/variant rules and permissions;
+  - ordering, moving, hiding;
+  - remove keeps the product;
+  - audit;
+  - "not available today" for bills/tickets vs offline sync, and expiry the next day;
+  - stock limit, including the combined lines and never-stocked items;
+  - price edit rights;
+  - sections.
+- Playwright on the production build: **all 13 suites passed** (phase1, phase2, pwa, delivery, inventory, reports, final, apps, roles-accounts, screens, simple-flow, enhancements, and the new **menu** suite):
+  1. The POS opens on the Daily menu (cashier, desktop).
+  2. Items are grouped Fish / Chicken / Beef / Mutton / Other Products in order.
+  3. All products shows the full catalogue with categories, and search finds items that are not on the menu.
+  4. Admin removes an item; the product is kept and the removal is audited.
+  5. The removed item disappears on the employee's till after sync and is still in All products.
+  6. Admin adds a new product by search and moves it to the top.
+  7. The new product appears in the right section, in the right place.
+  8. A "not available today" item cannot be selected (card disabled; the server says so too); a hidden item is still sellable.
+  9. One tap adds; + and − work; the 1.5 kg weighed item, totals (Rs 3,000), the stock deduction and the stock limit are all correct.
+  10. Android phone (Pixel 7, order taker), tablet portrait and landscape, and admin on a phone: no sideways scroll, and the bill works.
+  11. Offline, the till keeps the last menu and an offline sale is saved. Back online, the sale syncs once and the menu change made meanwhile arrives.
+
+**Not tested:**
+- real devices;
+- real printers;
+- the live database.

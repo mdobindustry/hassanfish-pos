@@ -2,6 +2,7 @@
 
 1. **Sign in** at pos.hassanfishstore.com with your username and password. If you work at more than one branch, choose the branch.
 2. **Add items**
+   - The till opens on the **Daily menu**: today's main items in rows (Fish, Chicken, Beef, Mutton, Other Products). One tap adds an item. **All products** (next to *Daily menu*) shows everything, with the category tabs.
    - **Scan a barcode**, or type the name, code or barcode in the search box and press Enter, or tap the item.
    - **Weighed items (kg):** a box opens. Type the weight, e.g. `1.75`. The amount shows before you add.
    - Items without a fixed price ask for the **price** too.
@@ -24,6 +25,17 @@ Good to know:
 - Without internet you can keep adding items, but you cannot confirm until the connection is back.
 - **Bills** (top bar on a PC, bottom tab on a phone) lists your bills of today. Search by receipt number to find older ones.
 - Keyboard (PC): **F2** search, **F4** discount, **F9** print bill, **F8** deliver order, **Esc** close.
+
+## Daily menu (admin / branch manager)
+**Admin → Catalogue → Menu management.** Changes reach every till within about a minute (or at once when the till is reopened or **↻** is tapped).
+- **Add a product:** type part of the name or code in *Search products*, choose the section, tap **Add**. Only products that are on sale can be added.
+- **On menu** (untick): hides the card from the Daily menu. The product can still be sold from **All products**.
+- **Available today** (untick): the item cannot be sold anywhere today, on any till (sold out). It comes back by itself tomorrow.
+- **↑ / ↓** change the order inside a section; the section list changes the section.
+- **Remove** takes it off the menu only. The product, its stock and its sales are **not** deleted.
+- **Edit name on card / price:** a short name for the card (bills keep the product name). The price box shows only for users who may edit products; branch prices set in *Branch prices* still win.
+- **Menu sections** (bottom): rename, Urdu name, order, hide, add new sections. A section can be deleted only when empty.
+- **Settings → Stock at the till → "Do not sell more than the stock left"** (off by default): bills, delivery orders and order tickets are stopped when they ask for more than the branch stock. Items never stocked at the branch are not limited.
 
 ## Using a phone or tablet
 - **Bottom tabs:** Billing, Delivery, Bills, Stock. **More** (or ☰ at the top) opens the full menu: stock history, printer setup, download app, switch branch, admin panel, change password and **Sign out**.

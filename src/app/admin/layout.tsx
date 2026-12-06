@@ -12,6 +12,7 @@ const NAV: (NavItem & { permission: Permission })[] = [
   { href: "/admin/deliveries", label: "Delivery orders", icon: "truck", permission: "delivery.view", group: "Selling" },
   { href: "/admin/accounts", label: "Hotel & restaurant accounts", icon: "hotel", permission: "accounts.view", group: "Accounts" },
   { href: "/admin/accounts/reports", label: "Account reports", icon: "ledger", permission: "accounts.view", group: "Accounts" },
+  { href: "/admin/menu", label: "Menu management", icon: "menu", permission: "menu.manage", group: "Catalogue" },
   { href: "/admin/products", label: "Products", icon: "products", permission: "product.manage", group: "Catalogue" },
   { href: "/admin/categories", label: "Categories", icon: "categories", permission: "category.manage", group: "Catalogue" },
   { href: "/admin/prices", label: "Branch prices", icon: "tag", permission: "branchPrice.edit", group: "Catalogue" },

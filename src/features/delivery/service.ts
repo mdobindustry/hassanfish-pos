@@ -41,7 +41,7 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
     return { ok: true, order: { id: existing.id, orderNo: existing.orderNo, grandTotal: existing.grandTotal.toFixed(2), deliveryFare: existing.deliveryFare.toFixed(2), collectAmount: existing.collectAmount.toFixed(2), duplicate: true } };
   }
 
-  const priced = await priceBill(actor, branchId, o.lines, o.discount);
+  const priced = await priceBill(actor, branchId, o.lines, o.discount, { newSale: !opts.offlineAt });
   if (!priced.ok) return { ok: false, error: priced.error };
   const { lines, totals } = priced;
   if (o.expectedTotal !== undefined && !d(o.expectedTotal).equals(totals.grandTotal)) {

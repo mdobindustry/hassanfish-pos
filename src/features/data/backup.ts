@@ -30,6 +30,7 @@ export async function buildBackup(opts: { from?: string; to?: string; branchId?:
     db.orderTicket.findMany({ where: where as Prisma.OrderTicketWhereInput, orderBy: { number: "asc" } }),
   ]);
   // Bulk purchases / raw stock: always the full history (raw stock balances depend on all of it).
+  const [menuSections, menuItems] = await Promise.all([db.menuSection.findMany({ orderBy: { sortOrder: "asc" } }), db.menuItem.findMany({ orderBy: [{ sectionId: "asc" }, { sortOrder: "asc" }] })]);
   const [rawItems, bulkPurchases, rawIssues, rawMovements] = await Promise.all([
     db.rawItem.findMany({ orderBy: { name: "asc" } }),
     db.bulkPurchase.findMany({ orderBy: { number: "asc" } }),
@@ -55,6 +56,8 @@ export async function buildBackup(opts: { from?: string; to?: string; branchId?:
     bulkPurchases,
     rawIssues,
     rawMovements,
+    menuSections,
+    menuItems,
     master: { branches, categories, products, users, settings },
   };
 }

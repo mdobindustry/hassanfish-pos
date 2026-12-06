@@ -64,6 +64,17 @@ export function SettingsForm({ values }: { values: Settings }) {
               </Field>
             </div>
           </Card>
+          <Card title="Stock at the till">
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" name="blockSaleBeyondStock" defaultChecked={values.blockSaleBeyondStock} className="mt-0.5 size-5 accent-brand-red" />
+              <span>
+                <span className="font-semibold text-navy-900">Do not sell more than the stock left</span>
+                <span className="mt-0.5 block text-muted">
+                  Bills, delivery orders and order tickets are stopped when they ask for more than the branch has. Items that were never stocked at the branch are not limited. Sales saved offline are always accepted when they sync (they already happened).
+                </span>
+              </span>
+            </label>
+          </Card>
           <div className="flex justify-end">
             <button type="submit" disabled={pending} className={btn("primary")}>
               {pending ? "Saving…" : "Save settings"}

@@ -42,6 +42,12 @@ The app opens directly on the till (`/pos`).
 - **Prices changed meanwhile?** The server refuses it (nothing saved) and it shows as **Sync failed** with the reason. In the queue, **Send with today's prices** sends it again with the server's prices — tell the rider the new amount, because the printed slip shows the old one. Nothing is changed silently.
 - Order-taker tickets ("Waiting orders") still need internet: they are shared between devices.
 
+### Daily menu without internet (added 7 Dec 2026)
+- The menu comes with the product list (`/api/pos/catalog`) and is kept on the device with it, so the till shows the **last menu it received**.
+- Online, the till asks for a fresh copy every 45 s, when it comes back to the screen, after each sale and when the internet returns.
+- "Not available today" marks belong to one date. A menu saved on an earlier day shows a **"Menu saved on …"** chip, and its old marks are ignored.
+- An offline sale of an item that was taken off the menu or marked sold out meanwhile is still accepted when it syncs (it already happened). Online bills are checked by the server.
+
 ### Limits (honest)
 - The device keeps orders until the server confirms them; the **server stays the only real record**. If a phone is lost or its browser data is cleared before it syncs, its unsent orders are lost — sync often (the till does it automatically every minute when online).
 - Stock: each branch has its own stock. While offline, the device cannot see other devices' sales, so the server's stock can go below zero after sync; that shows in red on the stock screens and in the stock history (nothing is hidden).

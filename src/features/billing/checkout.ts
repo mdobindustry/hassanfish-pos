@@ -67,7 +67,7 @@ export async function checkout(actor: Actor, branchId: string, input: unknown): 
     return { ok: true, sale: summary(existing, true) };
   }
 
-  const priced = await priceBill(actor, branchId, b.lines, b.discount);
+  const priced = await priceBill(actor, branchId, b.lines, b.discount, { newSale: true });
   if (!priced.ok) return { ok: false, error: priced.error };
   const { lines, totals } = priced;
   if (b.expectedTotal !== undefined && !d(b.expectedTotal).equals(totals.grandTotal)) {

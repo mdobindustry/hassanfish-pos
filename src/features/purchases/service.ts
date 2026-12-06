@@ -158,6 +158,8 @@ export async function recordPurchase(actor: Actor, input: unknown): Promise<Resu
         where: { voidedAt: null, item: { name: { equals: p.itemName, mode: "insensitive" } }, quantity: p.quantity, unit: p.unit, rate: p.rate, supplier: p.supplier, createdAt: { gte: new Date(Date.now() - 30 * 60_000) } },
         orderBy: { createdAt: "desc" },
       });
+      // A double click / retry of this same form (saved by the other request a moment ago) is not a second purchase.
+      if (same?.idempotencyKey === p.idempotencyKey) return { ok: true, id: same.id, number: purchaseNo(same.number), duplicate: true };
       if (same) return { ok: false, error: `${purchaseNo(same.number)} with the same item, quantity, rate and supplier was saved a few minutes ago. Is this a second purchase?`, duplicateOf: same.id };
     }
     try {
