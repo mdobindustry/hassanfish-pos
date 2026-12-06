@@ -75,7 +75,7 @@ export async function createTicket(actor: Actor, branchId: string, input: unknow
     return { ok: true, ticket: view(existing) };
   }
   // Same pricing as the till (estimate only: the cashier's bill is priced again when it is billed).
-  const priced = await priceBill(actor, branchId, t.lines, null);
+  const priced = await priceBill(actor, branchId, t.lines, null, { newSale: true });
   if (!priced.ok) return { ok: false, error: priced.error };
   const lines: TicketLine[] = priced.lines.map((l, i) => ({
     productId: l.productId,

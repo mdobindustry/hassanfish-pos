@@ -2,6 +2,7 @@
 
 1. **Sign in** at pos.hassanfishstore.com with your username and password. If you work at more than one branch, choose the branch.
 2. **Add items**
+   - The till opens on the **Daily menu**: today's main items in rows (Fish, Chicken, Beef, Mutton, Other Products). One tap adds an item. **All products** (next to *Daily menu*) shows everything, with the category tabs.
    - **Scan a barcode**, or type the name, code or barcode in the search box and press Enter, or tap the item.
    - **Weighed items (kg):** a box opens. Type the weight, e.g. `1.75`. The amount shows before you add.
    - Items without a fixed price ask for the **price** too.
@@ -24,6 +25,17 @@ Good to know:
 - Without internet you can keep adding items, but you cannot confirm until the connection is back.
 - **Bills** (top bar on a PC, bottom tab on a phone) lists your bills of today. Search by receipt number to find older ones.
 - Keyboard (PC): **F2** search, **F4** discount, **F9** print bill, **F8** deliver order, **Esc** close.
+
+## Daily menu (admin / branch manager)
+**Admin → Catalogue → Menu management.** Changes reach every till within about a minute (or at once when the till is reopened or **↻** is tapped).
+- **Add a product:** type part of the name or code in *Search products*, choose the section, tap **Add**. Only products that are on sale can be added.
+- **On menu** (untick): hides the card from the Daily menu. The product can still be sold from **All products**.
+- **Available today** (untick): the item cannot be sold anywhere today, on any till (sold out). It comes back by itself tomorrow.
+- **↑ / ↓** change the order inside a section; the section list changes the section.
+- **Remove** takes it off the menu only. The product, its stock and its sales are **not** deleted.
+- **Edit name on card / price:** a short name for the card (bills keep the product name). The price box shows only for users who may edit products; branch prices set in *Branch prices* still win.
+- **Menu sections** (bottom): rename, Urdu name, order, hide, add new sections. A section can be deleted only when empty.
+- **Settings → Stock at the till → "Do not sell more than the stock left"** (off by default): bills, delivery orders and order tickets are stopped when they ask for more than the branch stock. Items never stocked at the branch are not limited.
 
 ## Using a phone or tablet
 - **Bottom tabs:** Billing, Delivery, Bills, Stock. **More** (or ☰ at the top) opens the full menu: stock history, printer setup, download app, switch branch, admin panel, change password and **Sign out**.
@@ -290,3 +302,45 @@ Admin → **Hotel & restaurant accounts**. Every account gets a number like **HR
 **Statements:** **Statement / print** → choose *Ledger statement*, *Payment history* or *Outstanding balance* and a period (this month, last month, this week, today, all, or custom dates). It shows the business name, customer, account ID, period, previous balance, orders, payments and current balance. Press **Print**, or **Save as PDF** (choose "Save as PDF" as the printer).
 
 **Reports:** Admin → **Account reports**: all accounts in one table (opening, purchases, payments, closing, balance today), a date-wise view, product-wise totals and payment history, filtered by period and customer. The dashboard shows the total outstanding and the accounts that owe the most.
+
+**Deactivate, archive, delete (account page → Contact card):**
+- **Deactivate:** no new orders; everything stays visible.
+- **Archive:** for a closed hotel. It is hidden from the normal list (filter **Archived** shows it) and all orders, payments and statements are kept. If it still owes money you are warned and must tick a box to confirm.
+- **Activate / Restore** brings it back.
+- **Delete** only works for an account with no orders, no payments and no balance (for example one created by mistake). Otherwise the app explains why and offers **Archive** instead — financial history is never deleted.
+
+## Users (admin)
+
+Admin → **Users & cashiers**. The list shows each user's status: **Active**, **Inactive** (no sign-in for 30 days), **Locked**, **Deactivated** or **Deleted**. Filter by status and search by name, username, phone or email.
+
+- **Add user:** name, username, phone, email, role, password, branches, permissions.
+- **View:** click a user — role, phone, email, branches, last sign-in, date added, and how much history they have (sales, deliveries, account orders, purchases…).
+- **Edit:** the same page — name, contact details, password reset, branches, role and permissions.
+- **Deactivate / Activate:** a deactivated user cannot sign in (any open session ends at once). Their history stays.
+- **Delete** (asks for confirmation first):
+  - A user with **no history** is removed for good.
+  - A user **with history** (sales, orders, purchases, logs) is **not** erased: they are marked *Deleted* and deactivated, and every sale/payment still shows their name. **Restore** undoes it.
+- You cannot deactivate or delete yourself or the last Super Admin.
+
+## Bulk purchase & raw stock (admin)
+
+Admin → **Bulk purchase & raw stock**. Raw stock is what you buy in bulk from the mandi/supplier, before it is cleaned or sent to a branch. It is kept separate from branch (ready) stock. 1 Mann = 40 kg; Dozen = 12 pcs.
+
+**Record purchase** (`+ Record purchase`): item (pick or type a new one), date & time, supplier/Mandi, quantity + unit (Mann, KG, Grams, PCS, Dozen), rate per unit, additional expenses (transport, labour, ice), notes. Totals are worked out as you type — e.g. 30 Mann × Rs 8,000 = Rs 240,000 + Rs 2,000 = **Rs 242,000** — and 1,200 kg is added to raw stock. Each purchase gets a number (**BP-000001**). Pressing Save twice saves it once; a purchase identical to one saved in the last 30 minutes asks *"Is this a second purchase?"* first.
+
+**Raw stock** (the main page): for every item — purchased, issued/used, **remaining**, total cost and average rate. Click an item for its full movement history (every purchase, issue, return and correction with the balance after it), plus **Correction / wastage** (spoiled or re-weighed stock, with a reason) and **Edit item**.
+
+**Issue / convert** (`Issue / convert stock`): choose the raw item, quantity issued, date, and where it goes:
+- **Ready stock at a branch:** choose the branch and the product made (e.g. Rahu Fish (cleaned)) and enter the **ready quantity you actually got** (often less than issued). That amount is added to the branch's stock, shown as *Made from bulk stock* in Stock history.
+- **Processing / cleaning only:** raw stock goes out, no branch stock is added.
+Example: 30 Mann bought, 5 Mann issued → **25 Mann remain**. You cannot issue more than is left. Each issue gets a number (**RI-000001**); **Cancel this issue** (with a reason) puts the raw stock back and takes the ready stock off the branch.
+
+**Purchase page:** details and totals, **Correct details** (with a reason; raw stock changes by the difference; old → new values are kept in the history), **Return to supplier** (quantity + money back), **Cancel purchase** (entered by mistake; kept on record as Cancelled). Nothing is ever deleted.
+
+**History & reports:** **Purchase history** — search by purchase number, item or supplier; filter by item, supplier, day, week, month or custom dates; totals for goods, expenses and net spent. **Reports & print** — the same filters, totals by item (bought, cost, average rate, issued, remaining), all purchases and issues, **Print report**, **Save as PDF** (choose "Save as PDF" as the printer), **Export CSV (Excel)**, and a short summary for the receipt printer.
+
+Permissions: *Bulk purchases: view* / *manage* (Super Admin has both; Auditor can view). They can be granted per user.
+
+## Working without internet (till)
+
+The till keeps working on weak or no internet: sales **and delivery orders** are saved on the device and sent automatically when the internet is back. The chip shows **N pending sync**, **N sync failed** (tap it for the reason) or **✓ All synced**. Offline delivery slips print **PENDING xxxx**; the real order number comes on sync. Each order has a unique key, so nothing is ever saved twice. See `PWA_OFFLINE.md` for the details and limits.

@@ -90,7 +90,7 @@ await step("offline: the till opens from cache, a sale is kept on the device and
   await ctx.setOffline(true);
   await till.reload();
   await ready();
-  await till.waitForSelector("text=Offline — sales are kept on this device");
+  await till.waitForSelector("text=Offline — orders are kept on this device");
   await till.locator("button", { hasText: "Chicken Nuggets" }).tap();
   await till.locator("button", { hasText: "1 item(s)" }).tap();
   await till.locator("section[aria-label='Current bill'] button", { hasText: "Print bill" }).tap();
@@ -99,7 +99,7 @@ await step("offline: the till opens from cache, a sale is kept on the device and
   await till.click("button:has-text('New bill')");
   await till.reload();
   await ready();
-  await till.waitForSelector("text=1 not synced");
+  await till.waitForSelector("text=1 pending sync");
   ok((await sql(`SELECT count(*)::int n FROM "Sale"`))[0].n === 0, "nothing on the server yet");
 });
 
@@ -114,7 +114,7 @@ await step("back online: the sale is sent automatically, exactly once, marked of
   await ctx.setOffline(false);
   await till.goto(`${BASE}/pos`);
   await ready();
-  await till.waitForSelector("text=offline sale(s) sent: LHR-000001", { timeout: 20000 });
+  await till.waitForSelector("text=Synced 1 offline order(s): LHR-000001", { timeout: 20000 });
   const rows = await sql(`SELECT "receiptNo", offline, "syncedAt" IS NOT NULL AS synced FROM "Sale"`);
   ok(rows.length === 1 && rows[0].offline && rows[0].synced, JSON.stringify(rows));
   const left = await till.evaluate(() => new Promise((res) => { const r = indexedDB.open("hfs-pos"); r.onsuccess = () => { const q = r.result.transaction("pendingSales").objectStore("pendingSales").count(); q.onsuccess = () => res(q.result); }; }));

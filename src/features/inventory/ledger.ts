@@ -5,7 +5,7 @@ import { d, type Num } from "@/lib/calculations/money";
 
 type Tx = Prisma.TransactionClient;
 type Unit = "KG" | "GRAM" | "PIECE" | "PACKET" | "BOX" | "DOZEN" | "CUSTOM";
-export type MovementType = "TRANSFER_IN" | "SALE" | "SALE_VOID" | "DELIVERY" | "DELIVERY_CANCEL" | "RETURN" | "ADJUSTMENT" | "SALE_EDIT" | "DELIVERY_EDIT" | "ACCOUNT_ORDER" | "ACCOUNT_ORDER_CANCEL" | "ACCOUNT_ORDER_EDIT";
+export type MovementType = "TRANSFER_IN" | "SALE" | "SALE_VOID" | "DELIVERY" | "DELIVERY_CANCEL" | "RETURN" | "ADJUSTMENT" | "SALE_EDIT" | "DELIVERY_EDIT" | "ACCOUNT_ORDER" | "ACCOUNT_ORDER_CANCEL" | "ACCOUNT_ORDER_EDIT" | "RAW_ISSUE";
 
 /** One item's change. `quantity` is signed (+ adds to the branch, − removes) in the product's unit. */
 export type MoveLine = { productId: string; variantId: string | null; quantity: Num; name: string; unit: Unit; unitLabel: string | null };
@@ -20,6 +20,8 @@ export type MoveContext = {
   returnOfSaleId?: string;
   editId?: string;
   accountOrderId?: string;
+  /** Ready stock made from raw (bulk) stock. */
+  rawIssueId?: string;
   /** Which edit of an account order this movement belongs to (0 = the original order). */
   revision?: number;
   reason?: string | null;
@@ -71,6 +73,7 @@ export async function applyMovements(tx: Tx, ctx: MoveContext, lines: MoveLine[]
         returnOfSaleId: ctx.returnOfSaleId ?? null,
         editId: ctx.editId ?? null,
         accountOrderId: ctx.accountOrderId ?? null,
+        rawIssueId: ctx.rawIssueId ?? null,
         revision: ctx.revision ?? 0,
         reason: ctx.reason ?? null,
         createdById: ctx.actorId,

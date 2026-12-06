@@ -19,7 +19,8 @@ type Request = {
   expectedTotal: string;
   ticketId?: string;
 };
-export type DeliveryDoneData = { id: string; orderNo: string; total: string; slip: SlipData; riderText: string; duplicate?: boolean; receipt?: ReceiptData };
+export type DeliveryDoneData = { id: string; orderNo: string; total: string; slip: SlipData; riderText: string; duplicate?: boolean; receipt?: ReceiptData; offline?: boolean };
+export type DeliveryCustomer = ReturnType<typeof toCustomer>;
 
 const field = "mt-1 block h-11 w-full rounded-lg border border-line px-3 text-base outline-none focus:border-navy-700 focus:ring-2 focus:ring-navy-700/15 aria-[invalid=true]:border-brand-red";
 const label = "block text-sm font-semibold text-ink";
@@ -128,8 +129,11 @@ export function DeliveryDialog({
   onClose,
   onSaved,
   onPricesChanged,
+  saveOffline,
   prefill,
 }: {
+  /** Keeps the order on this device (no internet); returns the short reference printed as PENDING. */
+  saveOffline?: (customer: DeliveryCustomer) => Promise<string>;
   prefill?: { customerName?: string | null; customerPhone?: string | null; address?: string | null; note?: string | null };
   total: string;
   online: boolean;
@@ -188,10 +192,24 @@ export function DeliveryDialog({
     }
     const payMode = c.payMode;
     start(async () => {
+      const keepOffline = async () => {
+        if (!saveOffline) return false;
+        try {
+          const ref = await saveOffline(toCustomer(c));
+          const f = fareOk ? fare : "0";
+          finish({ id: "", orderNo: `PENDING ${ref}`, grandTotal: total, deliveryFare: f, collectAmount: collectAmount(cod, total, f).toFixed(2), offline: true });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      if (!online && (await keepOffline())) return;
       let res;
       try {
         res = await createDeliveryAction({ ...request, customer: toCustomer(c) });
       } catch {
+        // No answer: keep it on this device (same key, so it is never saved twice if it did reach the server).
+        if (await keepOffline()) return;
         setError("Not saved — no answer from the server. Check the internet and press Save & Print again (it will not be saved twice).");
         return;
       }
@@ -202,6 +220,10 @@ export function DeliveryDialog({
         if (res.pricesChanged) onPricesChanged();
         return;
       }
+      finish(res.order);
+    });
+    function finish(order: { id: string; orderNo: string; grandTotal: string; deliveryFare: string; collectAmount: string; duplicate?: boolean; offline?: boolean }) {
+      const res = { order };
       const vehicle = c.riderVehicle.trim().toUpperCase();
       const slip: SlipData = {
         storeName: printInfo.storeName,
@@ -237,8 +259,9 @@ export function DeliveryDialog({
         duplicate: res.order.duplicate,
         slip,
         riderText: riderText({ ...c, riderVehicle: vehicle, orderNo: res.order.orderNo, storeName: printInfo.storeName, branchName: printInfo.branchName, total: slip.total, paymentStatus: slip.paymentStatus, paymentMethodLabel: slip.paymentMethod, cod, fare: slip.deliveryFare, collect: slip.collect }),
+        offline: order.offline,
       });
-    });
+    }
   };
 
   const legend = "text-xs font-bold tracking-wider text-muted uppercase";
@@ -358,8 +381,12 @@ export function DeliveryDialog({
               {error}
             </p>
           )}
-          {!online && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Delivery orders need internet. Connect and try again.</p>}
-          <button type="submit" disabled={pending || !online} className="h-14 w-full rounded-xl bg-brand-red text-lg font-extrabold text-white shadow-md shadow-brand-red/20 disabled:opacity-40">
+          {!online && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="offline-delivery-note">
+              {saveOffline ? "No internet — the order is saved on this device, the slip prints as PENDING, and it is sent automatically when the internet is back." : "Delivery orders need internet. Connect and try again."}
+            </p>
+          )}
+          <button type="submit" disabled={pending || (!online && !saveOffline)} className="h-14 w-full rounded-xl bg-brand-red text-lg font-extrabold text-white shadow-md shadow-brand-red/20 disabled:opacity-40">
             {pending ? "Saving…" : "Save & Print Order"}
           </button>
         </form>
@@ -381,7 +408,12 @@ export function DeliveryDone({ data, onNew }: { data: DeliveryDoneData; onNew: (
         <span aria-hidden className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-600 text-2xl text-white">
           ✓
         </span>
-        <p className="mt-3 text-lg font-bold text-navy-900">{data.duplicate ? "Order already saved" : "Order saved · slip sent to print"}</p>
+        <p className="mt-3 text-lg font-bold text-navy-900">{data.offline ? "Saved on this device · slip sent to print" : data.duplicate ? "Order already saved" : "Order saved · slip sent to print"}</p>
+        {data.offline && (
+          <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900" data-testid="pending-sync">
+            Pending sync — it gets its order number when the internet is back. Do not enter it again.
+          </p>
+        )}
         <p className="font-mono text-sm text-muted">{data.orderNo}</p>
         <p className="mt-3 text-3xl font-extrabold tabular-nums">{formatRs(data.total)}</p>
         <p className="mt-1 text-sm font-semibold">
@@ -398,7 +430,7 @@ export function DeliveryDone({ data, onNew }: { data: DeliveryDoneData; onNew: (
           autoPrint={!data.duplicate}
           node={(mm) => <SlipPaper data={data.slip} mm={mm} />}
           bytes={(w, cut) => escpos(slipLines(data.slip, w), { cut })}
-          onPrinted={() => void slipPrintedAction(data.id)}
+          onPrinted={() => data.id && void slipPrintedAction(data.id)}
         />
         <p className="mt-1 text-xs text-muted">Reprint gives another copy only — no new order, no stock change.</p>
         {data.receipt && (
@@ -423,9 +455,11 @@ export function DeliveryDone({ data, onNew }: { data: DeliveryDoneData; onNew: (
         >
           {copied ? "Copied — paste it in the rider app / WhatsApp" : "Copy details for rider"}
         </button>
-        <Link href={`/deliveries/${data.id}`} className="mt-3 block text-sm font-semibold text-navy-900 underline">
-          View order
-        </Link>
+        {data.id && (
+          <Link href={`/deliveries/${data.id}`} className="mt-3 block text-sm font-semibold text-navy-900 underline">
+            View order
+          </Link>
+        )}
         <button type="button" onClick={onNew} className="mt-4 h-14 w-full rounded-xl bg-navy-900 text-lg font-bold text-white">
           New bill (Enter)
         </button>

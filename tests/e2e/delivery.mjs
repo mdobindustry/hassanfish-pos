@@ -288,8 +288,8 @@ await step("phone (380 px): short form fits, phone-only order is allowed; saving
   if (SHOTS) await m.screenshot({ path: `${SHOTS}/delivery-dialog-mobile.png` });
   await m.context().setOffline(true);
   await m.evaluate(() => window.dispatchEvent(new Event("offline")));
-  await m.waitForSelector("text=Delivery orders need internet");
-  ok(await m.locator("button:has-text('Save & Print Order')").isDisabled(), "disabled offline");
+  await m.waitForSelector("[data-testid=offline-delivery-note]:has-text('saved on this device')");
+  ok(!(await m.locator("button:has-text('Save & Print Order')").isDisabled()), "offline orders are kept on the device");
   await m.context().setOffline(false);
   await m.evaluate(() => window.dispatchEvent(new Event("online")));
   await m.locator("button:has-text('Save & Print Order')").click();

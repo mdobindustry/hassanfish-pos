@@ -42,6 +42,7 @@ export const MOVEMENT_LABEL: Record<string, string> = {
   ACCOUNT_ORDER: "Hotel / restaurant order",
   ACCOUNT_ORDER_CANCEL: "Account order cancelled",
   ACCOUNT_ORDER_EDIT: "Account order edited",
+  RAW_ISSUE: "Made from bulk stock",
 };
 export const MOVEMENT_TONE: Record<string, "green" | "gray" | "amber" | "red" | "blue"> = {
   TRANSFER_IN: "green",
@@ -56,6 +57,7 @@ export const MOVEMENT_TONE: Record<string, "green" | "gray" | "amber" | "red" | 
   ACCOUNT_ORDER: "blue",
   ACCOUNT_ORDER_CANCEL: "amber",
   ACCOUNT_ORDER_EDIT: "gray",
+  RAW_ISSUE: "green",
 };
 
 export type MovementFilter = { branchIds: string[] | null; branchId?: string; type?: string; q?: string; categoryId?: string; from?: Date; to?: Date; page: number };

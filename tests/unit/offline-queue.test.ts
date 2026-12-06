@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memoryStore, syncPending, type QueuedSale } from "@/features/offline/queue";
+import { acceptTodaysPrices, memoryStore, syncPending, type OfflineDeliveryInput, type QueuedSale } from "@/features/offline/queue";
 
 const q = (id: string, userId = "u1", createdAt = "2026-12-04T10:00:00.000Z"): QueuedSale => ({
   id,
@@ -79,5 +79,41 @@ describe("offline queue sync", () => {
     const out = await syncPending(store, "u1", async () => new Response("oops", { status: 503 }));
     expect(out.stopped).toBe("server");
     expect((await store.all())[0].attempts).toBe(1);
+  });
+
+  it("delivery orders go to the delivery endpoint; the order number comes back; mixed with sales in time order", async () => {
+    const del: QueuedSale = { ...q("d1", "u1", "2026-12-04T10:30:00Z"), kind: "delivery", payload: { idempotencyKey: "d1", expectedTotal: "500.00" } as OfflineDeliveryInput };
+    const store = memoryStore([q("s1", "u1", "2026-12-04T10:00:00Z"), del]);
+    const urls: string[] = [];
+    const out = await syncPending(store, "u1", async (u) => {
+      urls.push(u);
+      return u === "/api/pos/deliveries" ? reply(200, { ok: true, order: { orderNo: "LHR-D00007" } }) : reply(200, { ok: true, sale: { receiptNo: "LHR-000001" } });
+    });
+    expect(urls).toEqual(["/api/pos/sales", "/api/pos/deliveries"]);
+    expect(out.synced).toEqual([
+      { id: "s1", receiptNo: "LHR-000001", kind: "sale" },
+      { id: "d1", receiptNo: "LHR-D00007", kind: "delivery" },
+    ]);
+    expect(await store.all()).toEqual([]);
+  });
+
+  it("a delivery refused for changed prices stays on the device until the user accepts today's prices", async () => {
+    const del: QueuedSale = { ...q("d2"), kind: "delivery", payload: { idempotencyKey: "d2", expectedTotal: "500.00" } as OfflineDeliveryInput };
+    const store = memoryStore([del]);
+    const out = await syncPending(store, "u1", async () => reply(422, { ok: false, pricesChanged: true, error: "Prices were updated" }));
+    expect(out.failed).toBe(1);
+    const [kept] = await store.all();
+    expect(kept).toMatchObject({ status: "failed", pricesChanged: true });
+    await acceptTodaysPrices(store, "d2");
+    const [ready] = await store.all();
+    expect(ready.status).toBe("pending");
+    expect("expectedTotal" in (ready.payload as OfflineDeliveryInput)).toBe(false);
+    let body: Record<string, unknown> = {};
+    await syncPending(store, "u1", async (_u, init) => {
+      body = JSON.parse(String(init.body));
+      return reply(200, { ok: true, order: { orderNo: "LHR-D00008" } });
+    });
+    expect(body.idempotencyKey).toBe("d2");
+    expect(await store.all()).toEqual([]);
   });
 });

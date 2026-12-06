@@ -7,7 +7,7 @@ import type { SaleSummary } from "@/features/billing/checkout";
 import type { TillCategory, TillItem } from "@/features/billing/catalog";
 import { d, formatQty, formatRs, type Decimal } from "@/lib/calculations/money";
 import type { Num, RoundingRule } from "@/lib/calculations/money";
-import { idbStore, memoryStore, QUEUE_EVENT, syncPending, type QueuedSale, type SaleStore } from "@/features/offline/queue";
+import { acceptTodaysPrices, idbStore, memoryStore, QUEUE_EVENT, syncPending, type QueuedSale, type SaleStore } from "@/features/offline/queue";
 import { CameraScanButton } from "./camera-scanner";
 import { DeliveryDialog, DeliveryDone, type DeliveryDoneData } from "@/features/delivery/components/delivery-dialog";
 import { ReceiptPaper } from "@/features/printing/papers";
@@ -18,10 +18,14 @@ import { Dialog } from "@/components/ui/sheet-dialog";
 import { cancelTicketAction, createTicketAction, getTicketAction, openTicketsAction } from "@/features/orders/actions";
 import type { TicketView } from "@/features/orders/service";
 import { SendDialog, SentScreen, TicketsDialog, ticketNo } from "@/features/orders/components/ticket-ui";
+import type { TillMenu } from "@/features/menu/types";
+import { pktDate } from "@/lib/dates";
 
 type Line = { id: string; item: TillItem; quantity: string; openPrice: string | null };
 type Saved = { lines: { itemKey: string; quantity: string; openPrice: string | null }[]; discount: BillDiscount; key: string; paying: boolean };
-type Settings = { taxPercent: number; rounding: RoundingRule; cashierMaxDiscountPercent: number; taxLabel: string };
+type Settings = { taxPercent: number; rounding: RoundingRule; cashierMaxDiscountPercent: number; taxLabel: string; blockSaleBeyondStock?: boolean };
+const EMPTY_MENU: TillMenu = { sections: [], entries: [], soldOut: [], day: "" };
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-PK", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Karachi" });
 type Perms = {
   canApplyDiscount: boolean;
   canOverrideDiscount: boolean;
@@ -55,6 +59,7 @@ const num = (v: string | null | undefined) => (v && /^\d+(\.\d+)?$/.test(v) ? v 
 export function Till({
   items: initialItems,
   categories: initialCategories,
+  menu: initialMenu,
   settings: initialSettings,
   perms,
   userId,
@@ -64,6 +69,8 @@ export function Till({
 }: {
   items: TillItem[];
   categories: TillCategory[];
+  /** Daily Menu (Admin → Menu management); the till opens on it. */
+  menu?: TillMenu;
   settings: Settings;
   perms: Perms;
   userId: string;
@@ -72,8 +79,8 @@ export function Till({
   printInfo: PrintInfo;
 }) {
   // Catalogue: from the page, then refreshed from /api/pos/catalog (served from the service-worker copy when offline).
-  const [catalog, setCatalog] = useState({ items: initialItems, categories: initialCategories, settings: initialSettings });
-  const { items, categories } = catalog;
+  const [catalog, setCatalog] = useState({ items: initialItems, categories: initialCategories, settings: initialSettings, menu: initialMenu ?? EMPTY_MENU, fetchedAt: new Date().toISOString() });
+  const { items, categories, menu } = catalog;
   const config = useMemo(
     () => ({
       ...catalog.settings,
@@ -88,7 +95,7 @@ export function Till({
       if (!r.ok) return false;
       const j = await r.json();
       if (j.userId !== userId || j.branchId !== branchId) return false;
-      setCatalog({ items: j.items, categories: j.categories, settings: j.settings });
+      setCatalog((c) => ({ items: j.items, categories: j.categories, settings: j.settings, menu: j.menu ?? c.menu, fetchedAt: typeof j.fetchedAt === "string" ? j.fetchedAt : new Date().toISOString() }));
       return true;
     } catch {
       return false;
@@ -110,6 +117,7 @@ export function Till({
   const [billKey, setBillKey] = useState<string>(() => uuid());
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string>("all");
+  const [view, setView] = useState<"menu" | "all">(() => ((initialMenu?.entries.length ?? 0) > 0 ? "menu" : "all"));
   const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string } | null>(null);
   const [editing, setEditing] = useState<{ item: TillItem; lineId?: string; quantity: string; openPrice: string } | null>(null);
   // "pay" = Print bill (shop sale), "deliver" = Deliver order (courier).
@@ -186,6 +194,7 @@ export function Till({
   const store = useMemo<SaleStore>(() => (typeof indexedDB !== "undefined" ? idbStore() : memoryStore()), []);
   const [queue, setQueue] = useState<QueuedSale[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const [lastSynced, setLastSynced] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const syncLock = useRef(false);
   const refreshQueue = useCallback(async () => {
@@ -204,8 +213,10 @@ export function Till({
         const run = () => syncPending(store, userId, (u, init) => fetch(u, init), { includeFailed });
         // One tab at a time (several open tabs must not send the same sale in parallel; the server would still dedupe).
         const out = navigator.locks ? await navigator.locks.request("hfs-pos-sync", run) : await run();
-        if (out.synced.length) setNotice({ tone: "info", text: `${out.synced.length} offline sale(s) sent: ${out.synced.map((s) => s.receiptNo).join(", ")}` });
-        if (out.stopped === "signed-out") setNotice({ tone: "error", text: "Sign in again to send the offline sales." });
+        if (out.synced.length) setLastSynced(true);
+        if (out.synced.length) setNotice({ tone: "info", text: `Synced ${out.synced.length} offline order(s): ${out.synced.map((s) => s.receiptNo).join(", ")}` });
+        if (out.failed) setNotice({ tone: "error", text: `${out.failed} offline order(s) could not be synced — tap the queue chip to see why.` });
+        if (out.stopped === "signed-out") setNotice({ tone: "error", text: "Sign in again to send the offline orders." });
         if (out.synced.length) void loadCatalog();
       } finally {
         syncLock.current = false;
@@ -231,7 +242,13 @@ export function Till({
     window.addEventListener("online", onOnline);
     window.addEventListener(QUEUE_EVENT, onQueue);
     const timer = window.setInterval(() => navigator.onLine && void syncNow(), 60_000);
+    // Menu / prices / stock: picked up from the server every 45 s and whenever the till comes back to the front.
+    const menuTimer = window.setInterval(() => navigator.onLine && document.visibilityState === "visible" && void loadCatalog(), 45_000);
+    const onVisible = () => document.visibilityState === "visible" && navigator.onLine && void loadCatalog();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      window.clearInterval(menuTimer);
+      document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
       window.removeEventListener(QUEUE_EVENT, onQueue);
       window.clearInterval(timer);
@@ -309,9 +326,26 @@ export function Till({
     setBillKey(uuid());
   };
 
+  // "Not available today" marks are for the menu's day only; a menu cached on an earlier day has expired marks.
+  const today = pktDate();
+  const menuStale = !!menu.day && menu.day !== today;
+  const soldOut = useMemo(() => new Set(menu.day === today ? menu.soldOut : []), [menu, today]);
+  const menuSections = useMemo(() => {
+    const out = menu.sections.map((s) => ({ ...s, items: [] as (TillItem & { menuLabel: string | null })[] }));
+    const at = new Map(out.map((s) => [s.id, s]));
+    for (const e of menu.entries) {
+      const item = byKey.get(e.key);
+      if (!item || soldOut.has(e.key)) continue; // not sold at this branch / not available today
+      at.get(e.sectionId)?.items.push({ ...item, menuLabel: e.label });
+    }
+    return out.filter((s) => s.items.length > 0);
+  }, [menu, byKey, soldOut]);
+  const menuCount = menuSections.reduce((n, s) => n + s.items.length, 0);
+  const showMenu = view === "menu" && menuCount > 0;
+
   // Lines always use the latest catalogue (prices refreshed by "↻" or after a refused sale).
-  const live = useMemo(() => lines.map((l) => ({ ...l, item: byKey.get(l.item.key) ?? l.item, gone: !byKey.has(l.item.key) })), [lines, byKey]);
-  const goneCount = live.filter((l) => l.gone).length;
+  const live = useMemo(() => lines.map((l) => ({ ...l, item: byKey.get(l.item.key) ?? l.item, gone: !byKey.has(l.item.key), off: soldOut.has(l.item.key) })), [lines, byKey, soldOut]);
+  const goneCount = live.filter((l) => l.gone || l.off).length;
 
   // ── Totals (display; the server recomputes) ──
   const totals = useMemo(
@@ -371,16 +405,37 @@ export function Till({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((i) => {
-      if (cat === "fav" && !i.favorite) return false;
-      if (cat !== "all" && cat !== "fav" && i.categoryId !== cat) return false;
-      if (!q) return true;
+      if (!q) {
+        if (cat === "fav" && !i.favorite) return false;
+        if (cat !== "all" && cat !== "fav" && i.categoryId !== cat) return false;
+        return true;
+      }
       return i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q) || (i.nameUr ?? "").includes(q) || i.barcodes.includes(q);
     });
   }, [items, query, cat]);
 
   // ── Adding items ──
+  /** With "Do not sell more than the stock left" on: the message when `qty` of `item` would be too much. */
+  const stockProblem = (item: TillItem, qty: Decimal | string, skipLineId?: string): string | null => {
+    if (!config.blockSaleBeyondStock || item.stock == null) return null;
+    const onBill = lines.filter((l) => l.item.key === item.key && l.id !== skipLineId).reduce((a, l) => a.plus(l.quantity), d(0));
+    const left = d(item.stock);
+    if (onBill.plus(qty).lessThanOrEqualTo(left)) return null;
+    return left.greaterThan(0) ? `Only ${formatQty(left)} ${item.unitLabel} of ${item.name} left in stock.` : `${item.name} is out of stock.`;
+  };
   const addItem = (item: TillItem) => {
     setNotice(null);
+    if (soldOut.has(item.key)) {
+      setNotice({ tone: "error", text: `${item.name} is not available today.` });
+      return;
+    }
+    if (!item.allowDecimal) {
+      const problem = stockProblem(item, "1");
+      if (problem) {
+        setNotice({ tone: "error", text: problem });
+        return;
+      }
+    }
     if (item.allowDecimal || item.price === null) {
       setEditing({ item, quantity: item.allowDecimal ? "" : "1", openPrice: "" });
       return;
@@ -540,20 +595,51 @@ export function Till({
               ↻
             </button>
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Categories">
-            {[{ id: "all", name: "All" }, { id: "fav", name: "★ Favourites" }, ...categories].map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="tab"
-                aria-selected={cat === c.id}
-                onClick={() => setCat(c.id)}
-                className="h-9 shrink-0 rounded-full border border-line bg-white px-4 text-sm font-semibold whitespace-nowrap text-ink aria-selected:border-navy-900 aria-selected:bg-navy-900 aria-selected:text-white"
-              >
-                {c.name}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <div className="inline-flex shrink-0 rounded-xl border border-line bg-offwhite p-0.5" role="tablist" aria-label="Product view">
+              {(
+                [
+                  ["menu", `Daily menu${menuCount ? ` (${menuCount})` : ""}`],
+                  ["all", "All products"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={(v === "menu") === showMenu}
+                  data-testid={`view-${v}`}
+                  onClick={() => {
+                    setView(v);
+                    setQuery("");
+                    if (v === "menu" && menuCount === 0) setNotice({ tone: "info", text: "Today's menu is empty. An admin can add products in Admin → Menu management." });
+                  }}
+                  className="h-9 rounded-lg px-3 text-sm font-bold whitespace-nowrap text-navy-900 aria-selected:bg-navy-900 aria-selected:text-white aria-selected:shadow"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="ms-auto hidden truncate text-xs text-muted sm:block" data-testid="menu-updated" title="The menu, prices and stock are refreshed automatically">
+              Updated {clock(catalog.fetchedAt)}
+            </span>
           </div>
+          {!showMenu && !query.trim() && (
+          <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Categories">
+              {[{ id: "all", name: "All" }, { id: "fav", name: "★ Favourites" }, ...categories].map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={cat === c.id}
+                  onClick={() => setCat(c.id)}
+                  className="h-9 shrink-0 rounded-full border border-line bg-white px-4 text-sm font-semibold whitespace-nowrap text-ink aria-selected:border-navy-900 aria-selected:bg-navy-900 aria-selected:text-white"
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
           <div className={`flex flex-wrap items-center gap-2 text-xs font-semibold ${online && queue.length === 0 && tickets.length === 0 ? "[@media(max-height:500px)]:hidden" : ""}`} aria-live="polite">
             {canSell && (
               <button
@@ -571,14 +657,24 @@ export function Till({
             {orderMode && <span className="rounded-full bg-sky-100 px-2.5 py-1 text-sky-900">Order taking · orders go to the cashier</span>}
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${online ? "bg-emerald-50 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
               <span aria-hidden className={`size-2 rounded-full ${online ? "bg-emerald-500" : "bg-amber-500"}`} />
-              {online ? "Online" : "Offline — sales are kept on this device"}
+              {online ? "Online" : "Offline — orders are kept on this device"}
             </span>
+            {menuStale && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900" data-testid="menu-stale">
+                Menu saved on {menu.day} · updates when online
+              </span>
+            )}
             {queue.length > 0 && (
-              <button type="button" onClick={() => setShowQueue(true)} className={`rounded-full px-2.5 py-1 ${failedCount ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>
-                {pendingCount > 0 && `${pendingCount} not synced`}
+              <button type="button" onClick={() => setShowQueue(true)} className={`rounded-full px-2.5 py-1 ${failedCount ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`} data-testid="sync-chip">
+                {pendingCount > 0 && `${pendingCount} pending sync`}
                 {pendingCount > 0 && failedCount > 0 && " · "}
-                {failedCount > 0 && `${failedCount} need attention`}
+                {failedCount > 0 && `${failedCount} sync failed`}
               </button>
+            )}
+            {queue.length === 0 && online && lastSynced && (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800" data-testid="sync-chip">
+                ✓ All synced
+              </span>
             )}
             {queue.length > 0 && online && (
               <button type="button" disabled={syncing} onClick={() => void syncNow(true)} className="rounded-full bg-navy-900 px-3 py-1 text-white disabled:opacity-50">
@@ -595,31 +691,37 @@ export function Till({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
           {items.length === 0 ? (
             <p className="rounded-xl border border-dashed border-line bg-white p-6 text-center text-sm text-muted">No products on sale at this branch yet. Add products in Admin → Products.</p>
+          ) : showMenu && !query.trim() ? (
+            <div className="space-y-3" data-testid="daily-menu">
+              {menuSections.map((sec) => (
+                <section key={sec.id} aria-label={sec.name} data-menu-section={sec.name} className="rounded-2xl border border-line bg-white/70 p-2.5 shadow-sm">
+                  <h3 className="mb-2 flex items-center gap-2 px-0.5 text-sm font-extrabold tracking-wide text-navy-900 uppercase">
+                    <span aria-hidden className="h-4 w-1 rounded-full bg-brand-red" />
+                    {sec.name}
+                    {sec.nameUr && (
+                      <span className="text-xs font-semibold normal-case text-muted" dir="rtl" lang="ur">
+                        {sec.nameUr}
+                      </span>
+                    )}
+                    <span className="ms-auto text-xs font-semibold text-muted normal-case">{sec.items.length}</span>
+                  </h3>
+                  <ul className={`grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 ${orderMode ? "xl:grid-cols-4" : "xl:grid-cols-5"}`}>
+                    {sec.items.map((i) => (
+                      <li key={i.key}>
+                        <ProductCard item={i} label={i.menuLabel} compact big={orderMode} soldOut={false} blockStock={!!config.blockSaleBeyondStock} onAdd={addItem} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
           ) : filtered.length === 0 ? (
             <p className="p-6 text-center text-sm text-muted">Nothing matches.</p>
           ) : (
-            <ul className={`grid grid-cols-2 sm:grid-cols-3 ${orderMode ? "gap-3 xl:grid-cols-4 [&_button]:min-h-28 [&_button]:text-lg" : "gap-2 xl:grid-cols-4"}`}>
+            <ul data-testid="all-products" className={`grid grid-cols-2 sm:grid-cols-3 ${orderMode ? "gap-3 xl:grid-cols-4" : "gap-2 xl:grid-cols-4"}`}>
               {filtered.map((i) => (
                 <li key={i.key}>
-                  <button
-                    type="button"
-                    onClick={() => addItem(i)}
-                    className="flex h-full min-h-24 w-full flex-col justify-between rounded-xl border border-line bg-white p-3 text-start shadow-sm transition hover:border-navy-700 active:scale-[0.98]"
-                  >
-                    <span>
-                      <span className="line-clamp-2 font-semibold leading-snug text-navy-900">{i.name}</span>
-                      {i.nameUr && <span className="mt-0.5 block truncate text-xs text-muted" dir="rtl" lang="ur">{i.nameUr}</span>}
-                    </span>
-                    <span className="mt-2 flex items-end justify-between gap-1">
-                      <span className="font-bold text-brand-red tabular-nums">{i.price ? formatRs(i.price) : "Enter price"}</span>
-                      <span className="text-xs text-muted">/{i.unitLabel}</span>
-                    </span>
-                    {i.stock != null && (
-                      <span data-stock className={`mt-1 text-xs font-semibold ${Number(i.stock) <= 0 ? "text-brand-red" : "text-emerald-700"}`}>
-                        {Number(i.stock) <= 0 ? "Out of stock" : `${formatQty(i.stock)} ${i.unitLabel} left`}
-                      </span>
-                    )}
-                  </button>
+                  <ProductCard item={i} big={orderMode} soldOut={soldOut.has(i.key)} blockStock={!!config.blockSaleBeyondStock} onAdd={addItem} />
                 </li>
               ))}
             </ul>
@@ -680,7 +782,7 @@ export function Till({
         <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
           {lines.length === 0 && <li className="p-6 text-center text-sm text-muted">{orderMode ? "Tap products to build the order." : "Scan or tap a product to start."}</li>}
           {live.map((l, idx) => (
-            <li key={l.id} className={`flex items-start gap-2 px-4 py-3 ${l.gone ? "bg-red-50" : ""}`}>
+            <li key={l.id} className={`flex items-start gap-2 px-4 py-3 ${l.gone || l.off ? "bg-red-50" : ""}`}>
               <button
                 type="button"
                 className="min-w-0 flex-1 text-start"
@@ -689,6 +791,7 @@ export function Till({
               >
                 <span className="block truncate font-semibold text-ink">{l.item.name}</span>
                 {l.gone && <span className="block text-xs font-semibold text-brand-red">No longer on sale — remove it</span>}
+                {!l.gone && l.off && <span className="block text-xs font-semibold text-brand-red">Not available today — remove it</span>}
                 <span className="text-sm text-muted tabular-nums">
                   {formatQty(l.quantity)} {l.item.unitLabel} × {formatRs(l.item.price ?? l.openPrice ?? "0")}
                 </span>
@@ -709,7 +812,11 @@ export function Till({
                     <button
                       type="button"
                       aria-label={`One more ${l.item.name}`}
-                      onClick={() => changeBill(() => setLines((ls) => ls.map((x) => (x.id === l.id ? { ...x, quantity: d(x.quantity).plus(1).toFixed(3) } : x))))}
+                      onClick={() => {
+                        const problem = stockProblem(l.item, "1");
+                        if (problem) return setNotice({ tone: "error", text: problem });
+                        changeBill(() => setLines((ls) => ls.map((x) => (x.id === l.id ? { ...x, quantity: d(x.quantity).plus(1).toFixed(3) } : x))));
+                      }}
                       className="grid size-9 place-items-center rounded-lg border border-line text-lg font-bold text-navy-900 active:bg-navy-100"
                     >
                       +
@@ -837,7 +944,7 @@ export function Till({
           }}
         />
       )}
-      {showQueue && <QueueDialog queue={queue} online={online} syncing={syncing} onSync={() => void syncNow(true)} onClose={() => setShowQueue(false)} />}
+      {showQueue && <QueueDialog queue={queue} online={online} syncing={syncing} onSync={() => void syncNow(true)} onAccept={(id) => void acceptTodaysPrices(store, id).then(() => syncNow())} onClose={() => setShowQueue(false)} />}
 
       {editing && (
         <QtyDialog
@@ -845,6 +952,8 @@ export function Till({
           onClose={() => setEditing(null)}
           onSave={(quantity, openPrice) => {
             const { item, lineId } = editing;
+            const problem = stockProblem(item, quantity, lineId);
+            if (problem) return problem;
             changeBill(() =>
               setLines((ls) => (lineId ? ls.map((l) => (l.id === lineId ? { ...l, quantity, openPrice } : l)) : [...ls, { id: uuid(), item, quantity, openPrice }])),
             );
@@ -891,6 +1000,21 @@ export function Till({
             setDeliveryDone({ ...data, receipt: { ...r, total: s.total, payments: [{ label: pay, amount: s.total }], change: null } });
           }}
           onPricesChanged={() => void loadCatalog()}
+          saveOffline={async (customer) => {
+            const createdAt = new Date().toISOString();
+            const payload = {
+              idempotencyKey: billKey,
+              branchId,
+              offlineAt: createdAt,
+              lines: live.map((l) => ({ productId: l.item.productId, variantId: l.item.variantId, quantity: l.quantity, openPrice: l.item.price === null ? l.openPrice : null })),
+              discount,
+              expectedTotal: totals.grandTotal.toFixed(2),
+              ...(ticket && { ticketId: ticket.id }),
+              customer,
+            };
+            await store.put({ id: billKey, kind: "delivery", userId, branchId, createdAt, payload, display: { total: totals.grandTotal.toFixed(2), items: live.length, change: "0", label: `Delivery · ${customer.customerPhone}` }, status: "pending", attempts: 0 });
+            return billKey.slice(0, 8).toUpperCase();
+          }}
         />
       )}
       {modal === "pay" && (
@@ -939,6 +1063,43 @@ export function Till({
   );
 }
 
+/** One product tile: one tap adds it to the bill (weight / open-price items ask for the amount). */
+function ProductCard({ item: i, label, compact, big, soldOut, blockStock, onAdd }: { item: TillItem; label?: string | null; compact?: boolean; big?: boolean; soldOut: boolean; blockStock: boolean; onAdd: (i: TillItem) => void }) {
+  const empty = i.stock != null && Number(i.stock) <= 0;
+  const blocked = soldOut || (blockStock && empty);
+  return (
+    <button
+      type="button"
+      disabled={blocked}
+      data-item={i.key}
+      onClick={() => onAdd(i)}
+      className={`flex h-full w-full flex-col justify-between rounded-xl border border-line bg-white text-start shadow-sm transition hover:border-navy-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line ${big ? "min-h-28 p-3 text-lg" : compact ? "min-h-[4.75rem] p-2.5" : "min-h-24 p-3"}`}
+    >
+      <span>
+        <span className={`line-clamp-2 font-semibold leading-snug text-navy-900 ${compact ? "text-[0.95rem]" : ""}`}>{label || i.name}</span>
+        {i.nameUr && !compact && (
+          <span className="mt-0.5 block truncate text-xs text-muted" dir="rtl" lang="ur">
+            {i.nameUr}
+          </span>
+        )}
+      </span>
+      <span className={`flex items-end justify-between gap-1 ${compact ? "mt-1" : "mt-2"}`}>
+        <span className="font-bold text-brand-red tabular-nums">{i.price ? formatRs(i.price) : "Enter price"}</span>
+        <span className="text-xs text-muted">/{i.unitLabel}</span>
+      </span>
+      {soldOut ? (
+        <span className="mt-1 text-xs font-semibold text-brand-red">Not available today</span>
+      ) : (
+        i.stock != null && (
+          <span data-stock className={`mt-1 text-xs font-semibold ${empty ? "text-brand-red" : "text-emerald-700"}`}>
+            {empty ? "Out of stock" : `${formatQty(i.stock)} ${i.unitLabel} left`}
+          </span>
+        )
+      )}
+    </button>
+  );
+}
+
 function Row({ label, value }: { label: string; value: Decimal }) {
   return (
     <div className="flex justify-between text-muted">
@@ -962,7 +1123,7 @@ function Keypad({ onKey }: { onKey: (k: string) => void }) {
   );
 }
 
-function QtyDialog({ editing, onClose, onSave }: { editing: { item: TillItem; lineId?: string; quantity: string; openPrice: string }; onClose: () => void; onSave: (q: string, openPrice: string | null) => void }) {
+function QtyDialog({ editing, onClose, onSave }: { editing: { item: TillItem; lineId?: string; quantity: string; openPrice: string }; onClose: () => void; onSave: (q: string, openPrice: string | null) => string | null | void }) {
   const { item } = editing;
   const [q, setQ] = useState(editing.quantity);
   const [price, setPrice] = useState(editing.openPrice);
@@ -980,7 +1141,8 @@ function QtyDialog({ editing, onClose, onSave }: { editing: { item: TillItem; li
     const vq = validQuantity(q, item.allowDecimal);
     if (!vq) return setError(item.allowDecimal ? "Enter a weight like 1.75 (max 3 decimals)." : "Enter a whole number.");
     if (item.price === null && !(/^\d{1,9}(\.\d{1,2})?$/.test(price) && d(price).greaterThan(0))) return setError("Enter the price.");
-    onSave(vq, item.price === null ? price : null);
+    const problem = onSave(vq, item.price === null ? price : null);
+    if (problem) setError(problem);
   };
   return (
     <Dialog title={item.name} onClose={onClose}>
@@ -1190,22 +1352,30 @@ function DoneScreen({ done, onNew }: { done: Done; onNew: () => void }) {
   );
 }
 
-function QueueDialog({ queue, online, syncing, onSync, onClose }: { queue: QueuedSale[]; online: boolean; syncing: boolean; onSync: () => void; onClose: () => void }) {
+function QueueDialog({ queue, online, syncing, onSync, onAccept, onClose }: { queue: QueuedSale[]; online: boolean; syncing: boolean; onSync: () => void; onAccept: (id: string) => void; onClose: () => void }) {
   return (
-    <Dialog title="Sales on this device" onClose={onClose}>
-      <p className="text-sm text-muted">Made without internet. They are sent automatically when the connection is back; nothing is sent twice.</p>
+    <Dialog title="Orders waiting to sync" onClose={onClose}>
+      <p className="text-sm text-muted">Sales and delivery orders made without internet. They stay on this device until the server confirms them, are sent automatically when the connection is back, and are never sent twice.</p>
       <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
         {queue.map((q) => (
           <li key={q.id} className="px-3 py-2 text-sm">
             <div className="flex justify-between gap-2">
-              <span className="font-mono">{q.id.slice(0, 8).toUpperCase()}</span>
+              <span>
+                <span className="font-mono">{q.id.slice(0, 8).toUpperCase()}</span>
+                <span className="ms-2 text-xs font-semibold text-navy-900">{q.display.label ?? "Sale"}</span>
+              </span>
               <span className="font-semibold tabular-nums">{formatRs(q.display.total)}</span>
             </div>
             <div className="flex justify-between gap-2 text-xs text-muted">
               <span>{new Date(q.createdAt).toLocaleString("en-PK", { timeZone: "Asia/Karachi" })} · {q.display.items} item(s)</span>
-              <span className={q.status === "failed" ? "font-semibold text-brand-red" : ""}>{q.status === "failed" ? "Needs attention" : "Pending"}</span>
+              <span className={q.status === "failed" ? "font-semibold text-brand-red" : "font-semibold text-amber-800"} data-testid="queue-status">{q.status === "failed" ? "Sync failed" : "Pending sync"}</span>
             </div>
             {q.error && <p className="mt-1 text-xs font-semibold text-brand-red">{q.error} — show this to a manager.</p>}
+            {q.status === "failed" && q.pricesChanged && (
+              <button type="button" disabled={!online || syncing} onClick={() => onAccept(q.id)} className="mt-2 h-10 w-full rounded-lg border border-navy-900 text-sm font-semibold text-navy-900 disabled:opacity-40">
+                Send with today&apos;s prices (tell the rider the new amount)
+              </button>
+            )}
           </li>
         ))}
       </ul>

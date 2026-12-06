@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/guard";
 import type { FormState } from "@/lib/form-state";
-import { cancelOrder, createAccountOrder, editOrder, fulfilOrder, recordPayment, saveAccount, voidPayment, type Result } from "./service";
+import { cancelOrder, createAccountOrder, deleteAccount, editOrder, fulfilOrder, recordPayment, saveAccount, setAccountStatus, voidPayment, type AccountStatus, type Result } from "./service";
 
 const SIGNED_OUT = { ok: false as const, error: "Your session ended. Sign in again." };
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "");
@@ -90,4 +90,26 @@ export async function voidPaymentAction(paymentId: string, reason: string): Prom
   const r = await voidPayment(user, String(paymentId), String(reason ?? ""));
   if (r.ok) revalidatePath("/admin/accounts", "layout");
   return r;
+}
+
+type ConfirmResult = { ok: boolean; error?: string; message?: string; redirectTo?: string };
+
+export async function setAccountStatusAction(id: string, status: AccountStatus): Promise<ConfirmResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  if (!["active", "inactive", "archived"].includes(status)) return { ok: false, error: "Unknown status." };
+  const r = await setAccountStatus(user, id, status);
+  if (!r.ok) return r;
+  revalidatePath("/admin/accounts");
+  revalidatePath(`/admin/accounts/${id}`);
+  return { ok: true, message: status === "active" ? "Account is active again." : status === "archived" ? "Account archived. Its orders, payments and ledger are kept." : "Account deactivated." };
+}
+
+export async function deleteAccountAction(id: string): Promise<ConfirmResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  const r = await deleteAccount(user, id);
+  if (!r.ok) return r;
+  revalidatePath("/admin/accounts");
+  return { ok: true, redirectTo: "/admin/accounts?deleted=1" };
 }

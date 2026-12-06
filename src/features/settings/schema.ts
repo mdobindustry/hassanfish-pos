@@ -18,6 +18,8 @@ export const settingsSchema = z.object({
   pickupAddress: z.string().trim().max(300).default(""),
   /** Google Maps link of the shop; printed on delivery slips. Empty = the branch's own link (if any). */
   pickupLocationUrl: locationUrl.default(""),
+  /** Stop a bill when it asks for more than the branch has in stock (items that were never stocked are not limited). */
+  blockSaleBeyondStock: z.boolean().default(false),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings = (): Settings => settingsSchema.parse({});

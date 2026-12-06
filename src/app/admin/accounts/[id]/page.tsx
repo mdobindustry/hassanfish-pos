@@ -7,7 +7,8 @@ import { param, qs } from "@/lib/search-params";
 import { d, formatQty, formatRs } from "@/lib/calculations/money";
 import { methodLabel } from "@/lib/payment-methods";
 import { ActiveBadge, Badge, Card, LinkButton, Notice, PageHeader, Table, td, th } from "@/components/ui";
-import { getAccountLedger } from "@/features/accounts/service";
+import { accountDeleteBlockers, getAccountLedger } from "@/features/accounts/service";
+import { AccountStatusActions } from "@/features/accounts/components/status-actions";
 import { accountBalance, buildStatement, orderPayStates } from "@/features/accounts/ledger-calc";
 import { accountNo, isDay, KIND_LABEL, niceDay, orderNo, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAY_STATE_LABEL, PAY_STATE_TONE, paymentNo } from "@/features/accounts/format";
 import { BalanceText, StatCard } from "@/features/accounts/components/bits";
@@ -41,6 +42,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
   const canOrder = a.isActive && (user.role === "SUPER_ADMIN" || user.branchIds.some((b) => can(user, "accounts.order", { branchId: b })));
   const canPay = can(user, "accounts.payment");
   const canManage = can(user, "accounts.manage");
+  const blockers = canManage ? (await accountDeleteBlockers(a.id)).reasons : [];
   const saved = param(sp, "saved");
   const tabHref = (k: string) => `/admin/accounts/${a.id}${qs({ tab: k === "ledger" ? undefined : k, from: from ?? undefined, to: to ?? undefined })}`;
 
@@ -54,7 +56,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
             <span className="font-mono font-semibold text-navy-900" data-testid="account-no">
               {accountNo(a.number)}
             </span>{" "}
-            · {KIND_LABEL[a.kind]} · since {niceDay(a.openedOn)} <ActiveBadge active={a.isActive} />
+            · {KIND_LABEL[a.kind]} · since {niceDay(a.openedOn)} {a.archivedAt ? <Badge tone="gray">Archived</Badge> : <ActiveBadge active={a.isActive} />}
           </>
         }
         actions={
@@ -77,6 +79,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         }
       />
       {saved && <Notice>{saved === "created" ? "Account created. You can now add its orders and payments." : "Account saved."}</Notice>}
+      {a.archivedAt && <Notice tone="info">Archived — this customer no longer orders. All orders, payments and statements are kept; payments can still be received.</Notice>}
       {param(sp, "paid") && <Notice>Payment saved. The balance is updated.</Notice>}
       {param(sp, "order") && <Notice>Order saved{param(sp, "order") === "pending" ? " as pending. Mark it delivered when it leaves the branch." : ". Stock was taken from the branch and the balance is updated."}</Notice>}
 
@@ -107,6 +110,12 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
             <Info label="Map" value={a.mapsUrl && <a href={a.mapsUrl} target="_blank" rel="noreferrer" className="font-semibold text-navy-900 hover:underline">Open in Google Maps ↗</a>} />
             <Info label="Notes" value={a.notes} />
           </dl>
+          {canManage && (
+            <div className="mt-4 border-t border-line pt-4">
+              <p className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">Account status</p>
+              <AccountStatusActions id={a.id} name={a.name} active={a.isActive} archived={!!a.archivedAt} balance={totals.balance.toFixed(2)} blockers={blockers} />
+            </div>
+          )}
         </Card>
         <Card title="Pending deliveries">
           {pending.length === 0 ? (

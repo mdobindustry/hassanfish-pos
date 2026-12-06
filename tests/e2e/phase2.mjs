@@ -147,7 +147,7 @@ await step("connection drops after the server saved: kept on the device, then sy
   // Auto-sync on load/online: the server answers with the sale it already has.
   await till.reload();
   await ready();
-  await till.waitForSelector("text=offline sale(s) sent: LHR-000001", { timeout: 20000 });
+  await till.waitForSelector("text=Synced 1 offline order(s): LHR-000001", { timeout: 20000 });
   const n = await sql(`SELECT count(*)::int AS n FROM "Sale"`);
   ok(n[0].n === 1, `sales in db: ${n[0].n}`);
 });
@@ -187,15 +187,15 @@ await step("price changed in admin while the bill is open → sale refused, till
 await step("offline: status shown, sale kept on the device, synced when back online", async () => {
   await ctx.setOffline(true);
   await till.evaluate(() => window.dispatchEvent(new Event("offline")));
-  await till.waitForSelector("text=Offline — sales are kept on this device");
+  await till.waitForSelector("text=Offline — orders are kept on this device");
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
   await till.click("button:has-text('Save offline & Print')");
   await till.waitForSelector("text=Sale saved on this device");
   await till.click("button:has-text('New bill')");
-  await till.waitForSelector("text=1 not synced");
+  await till.waitForSelector("text=1 pending sync");
   await ctx.setOffline(false);
   await till.evaluate(() => window.dispatchEvent(new Event("online")));
-  await till.waitForSelector("text=offline sale(s) sent", { timeout: 20000 });
+  await till.waitForSelector("text=offline order(s)", { timeout: 20000 });
   const r = await sql(`SELECT count(*)::int AS n FROM "Sale" WHERE offline`);
   ok(r[0].n === 1, `offline sales ${r[0].n}`);
 });

@@ -164,3 +164,28 @@ describe("delivery fare and who pays what", () => {
     expect((await updateDeliveryOrder(cashier, r.order.id, { paymentStatus: "UNPAID" })).ok).toBe(false);
   });
 });
+
+describe("delivery orders taken offline", () => {
+  it("synced later: keeps the time it was taken, gets a normal number, retries never duplicate", async () => {
+    const at = new Date(Date.now() - 2 * 3600_000);
+    const o = order({ expectedTotal: "2100.00" });
+    const [a, b] = await Promise.all([createDeliveryOrder(cashier, ids.lhr, o, { offlineAt: at }), createDeliveryOrder(cashier, ids.lhr, o, { offlineAt: at })]);
+    expect(a.ok && b.ok).toBe(true);
+    if (!a.ok) return;
+    expect(a.order.orderNo).toMatch(/^LHR-D\d{5}$/);
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: a.order.id } });
+    expect(row.createdAt.getTime()).toBe(at.getTime());
+    expect(await db.deliveryOrder.count({ where: { idempotencyKey: o.idempotencyKey } })).toBe(1);
+  });
+
+  it("if prices changed meanwhile it is refused (nothing saved) until sent without the old total", async () => {
+    const o = order({ expectedTotal: "1999.00" });
+    const r = await createDeliveryOrder(cashier, ids.lhr, o, { offlineAt: new Date() });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.pricesChanged).toBe(true);
+    expect(await db.deliveryOrder.count({ where: { idempotencyKey: o.idempotencyKey } })).toBe(0);
+    const again: Record<string, unknown> = { ...o };
+    delete again.expectedTotal;
+    expect((await createDeliveryOrder(cashier, ids.lhr, again, { offlineAt: new Date() })).ok).toBe(true);
+  });
+});

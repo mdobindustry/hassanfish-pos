@@ -4,15 +4,33 @@
  */
 import type { OfflineSaleInput } from "@/features/billing/offline-sync";
 
+/** A delivery order taken without internet: the same request the online form sends, plus where/when. */
+export type OfflineDeliveryInput = {
+  idempotencyKey: string;
+  branchId: string;
+  /** When the order was taken on the device (ISO). */
+  offlineAt: string;
+  lines: { productId: string; variantId: string | null; quantity: string; openPrice: string | null }[];
+  discount: { type: "AMOUNT" | "PERCENT"; value: string } | null;
+  /** Total the customer was told. Removed when the user chooses "send with today's prices". */
+  expectedTotal?: string;
+  ticketId?: string;
+  customer: Record<string, unknown>;
+};
+
 export type QueuedSale = {
-  id: string; // = payload.id (client UUID, the server's idempotency key)
+  id: string; // = the client UUID, the server's idempotency key
+  /** Missing on sales queued by older versions of the app. */
+  kind?: "sale" | "delivery";
   userId: string;
   branchId: string;
   createdAt: string;
-  payload: OfflineSaleInput;
-  display: { total: string; items: number; change: string };
+  payload: OfflineSaleInput | OfflineDeliveryInput;
+  display: { total: string; items: number; change: string; label?: string };
   status: "pending" | "failed";
   error?: string;
+  /** The server refused only because prices changed since the order was taken. */
+  pricesChanged?: boolean;
   attempts: number;
   receiptNo?: string;
 };
@@ -23,12 +41,14 @@ export interface SaleStore {
   remove(id: string): Promise<void>;
 }
 
-export type SyncOutcome = { synced: { id: string; receiptNo: string }[]; failed: number; stopped?: "offline" | "signed-out" | "server" };
+export type SyncOutcome = { synced: { id: string; receiptNo: string; kind: "sale" | "delivery" }[]; failed: number; stopped?: "offline" | "signed-out" | "server" };
 
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 
+const ENDPOINT = { sale: "/api/pos/sales", delivery: "/api/pos/deliveries" } as const;
+
 /**
- * Sends this user's pending sales one by one (oldest first).
+ * Sends this user's pending sales and delivery orders one by one (oldest first).
  * - 200 → removed from the device.
  * - 422 (rejected) → kept as "failed" with the reason; not retried automatically.
  * - 401 → stop; they are sent after the same user signs in again.
@@ -41,7 +61,7 @@ export async function syncPending(store: SaleStore, userId: string, fetcher: Fet
   for (const item of queue) {
     let res: Response;
     try {
-      res = await fetcher("/api/pos/sales", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item.payload), credentials: "same-origin" });
+      res = await fetcher(ENDPOINT[item.kind ?? "sale"], { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item.payload), credentials: "same-origin" });
     } catch {
       out.stopped = "offline";
       return out;
@@ -50,17 +70,18 @@ export async function syncPending(store: SaleStore, userId: string, fetcher: Fet
       out.stopped = "signed-out";
       return out;
     }
-    let body: { ok?: boolean; error?: string; sale?: { receiptNo: string } } = {};
+    let body: { ok?: boolean; error?: string; pricesChanged?: boolean; sale?: { receiptNo: string }; order?: { orderNo: string } } = {};
     try {
       body = await res.json();
     } catch {
       /* non-JSON error page */
     }
-    if (res.ok && body.ok && body.sale) {
+    const number = body.sale?.receiptNo ?? body.order?.orderNo;
+    if (res.ok && body.ok && number) {
       await store.remove(item.id);
-      out.synced.push({ id: item.id, receiptNo: body.sale.receiptNo });
+      out.synced.push({ id: item.id, receiptNo: number, kind: item.kind ?? "sale" });
     } else if (res.status === 422 || res.status === 400 || res.status === 403) {
-      await store.put({ ...item, status: "failed", error: body.error ?? `Rejected (${res.status})`, attempts: item.attempts + 1 });
+      await store.put({ ...item, status: "failed", error: body.error ?? `Rejected (${res.status})`, pricesChanged: !!body.pricesChanged, attempts: item.attempts + 1 });
       out.failed++;
     } else {
       await store.put({ ...item, attempts: item.attempts + 1 });
@@ -121,4 +142,13 @@ export function idbStore(): SaleStore {
 export const QUEUE_EVENT = "hfs-queue-changed";
 function notify() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(QUEUE_EVENT));
+}
+
+/** A delivery order refused only because prices changed: send it again and let the server use today's prices. */
+export async function acceptTodaysPrices(store: SaleStore, id: string) {
+  const item = (await store.all()).find((s) => s.id === id);
+  if (!item || item.kind !== "delivery") return;
+  const { expectedTotal: _old, ...payload } = item.payload as OfflineDeliveryInput;
+  void _old;
+  await store.put({ ...item, payload, status: "pending", error: undefined, pricesChanged: false });
 }

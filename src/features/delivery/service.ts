@@ -25,7 +25,7 @@ async function nextDeliveryNo(tx: Prisma.TransactionClient, branchId: string) {
  * Saves a delivery order. Prices are recomputed exactly like a till sale; the same idempotency key
  * returns the existing order (double taps / retries never create a second one).
  */
-export async function createDeliveryOrder(actor: Actor, branchId: string, input: unknown): Promise<DeliveryResult> {
+export async function createDeliveryOrder(actor: Actor, branchId: string, input: unknown, opts: { offlineAt?: Date } = {}): Promise<DeliveryResult> {
   const parsed = createDeliverySchema.safeParse(input);
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
@@ -41,7 +41,7 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
     return { ok: true, order: { id: existing.id, orderNo: existing.orderNo, grandTotal: existing.grandTotal.toFixed(2), deliveryFare: existing.deliveryFare.toFixed(2), collectAmount: existing.collectAmount.toFixed(2), duplicate: true } };
   }
 
-  const priced = await priceBill(actor, branchId, o.lines, o.discount);
+  const priced = await priceBill(actor, branchId, o.lines, o.discount, { newSale: !opts.offlineAt });
   if (!priced.ok) return { ok: false, error: priced.error };
   const { lines, totals } = priced;
   if (o.expectedTotal !== undefined && !d(o.expectedTotal).equals(totals.grandTotal)) {
@@ -78,7 +78,9 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
           cashOnDelivery: cod,
           deliveryFare: fare.toFixed(2),
           collectAmount: collect.toFixed(2),
-          paidAt: c.paymentStatus === "PAID" ? new Date() : null,
+          paidAt: c.paymentStatus === "PAID" ? (opts.offlineAt ?? new Date()) : null,
+          // Taken offline: keep the time the order was really taken.
+          ...(opts.offlineAt && { createdAt: opts.offlineAt }),
           note: c.note || null,
           subtotal: totals.subtotal.toFixed(2),
           discountTotal: totals.discount.toFixed(2),
@@ -88,10 +90,10 @@ export async function createDeliveryOrder(actor: Actor, branchId: string, input:
           items: { createMany: { data: lines.map((l, i) => ({ ...l, lineTotal: totals.lineTotals[i].toFixed(2), sortOrder: i })) } },
         },
       });
-      await applyMovements(tx, { branchId, actorId: actor.id, type: "DELIVERY", deliveryOrderId: row.id }, soldLines(lines, -1));
+      await applyMovements(tx, { branchId, actorId: actor.id, type: "DELIVERY", deliveryOrderId: row.id, at: opts.offlineAt }, soldLines(lines, -1));
       if (o.ticketId) await claimTicket(tx, o.ticketId, branchId, actor.id, { deliveryOrderId: row.id });
       await tx.auditLog.create({
-        data: { actorId: actor.id, action: "delivery.create", entityType: "DeliveryOrder", entityId: row.id, branchId, metadata: { orderNo, total: row.grandTotal.toFixed(2), deliveryFare: fare.toFixed(2), collect: collect.toFixed(2), service: c.service, paymentStatus: c.paymentStatus } },
+        data: { actorId: actor.id, action: "delivery.create", entityType: "DeliveryOrder", entityId: row.id, branchId, metadata: { orderNo, total: row.grandTotal.toFixed(2), deliveryFare: fare.toFixed(2), collect: collect.toFixed(2), service: c.service, paymentStatus: c.paymentStatus, ...(opts.offlineAt && { takenOfflineAt: opts.offlineAt.toISOString() }) } },
       });
       return row;
     });

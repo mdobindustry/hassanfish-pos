@@ -36,7 +36,10 @@ export type Permission =
   | "accounts.view" // hotel / restaurant accounts, ledgers and account reports
   | "accounts.manage" // add/edit accounts; correct or cancel their orders; void payments
   | "accounts.order" // scoped (stock branch): enter hotel / restaurant orders
-  | "accounts.payment"; // record payments received from hotel / restaurant accounts
+  | "accounts.payment" // record payments received from hotel / restaurant accounts
+  | "purchase.view" // bulk purchases, raw stock and purchase reports
+  | "purchase.manage" // record / edit / return bulk purchases and issue raw stock
+  | "menu.manage"; // Daily Menu: add/remove/arrange quick-menu products, mark not available today
 
 const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   SUPER_ADMIN: new Set<Permission>([
@@ -72,6 +75,9 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "accounts.manage",
     "accounts.order",
     "accounts.payment",
+    "purchase.view",
+    "purchase.manage",
+    "menu.manage",
   ]),
   BRANCH_MANAGER: new Set<Permission>([
     "pos.sell",
@@ -96,9 +102,10 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     "accounts.view",
     "accounts.order",
     "accounts.payment",
+    "menu.manage",
   ]),
   CASHIER: new Set<Permission>(["pos.sell", "sales.view", "discount.apply", "receipt.reprint", "delivery.create", "delivery.view", "delivery.update", "stock.view"]),
-  AUDITOR: new Set<Permission>(["sales.view", "reports.view", "audit.view", "admin.view", "delivery.view", "stock.view", "accounts.view"]),
+  AUDITOR: new Set<Permission>(["sales.view", "reports.view", "audit.view", "admin.view", "delivery.view", "stock.view", "accounts.view", "purchase.view"]),
   // One-screen workflow: the order taker takes the order, records the payment and prints the bill / rider slip
   // themselves. Revoke "Billing & payments" (pos.sell) for a user who should only send orders to a cashier.
   ORDER_TAKER: new Set<Permission>(["order.take", "pos.sell", "sales.view", "receipt.reprint", "delivery.create", "delivery.view"]),
@@ -147,6 +154,9 @@ export const ADJUSTABLE: readonly { perm: Permission; label: string; hint: strin
   { perm: "accounts.order", label: "Hotel accounts: enter orders", hint: "Deducts stock from the branch" },
   { perm: "accounts.payment", label: "Hotel accounts: record payments", hint: "" },
   { perm: "accounts.manage", label: "Hotel accounts: manage", hint: "Add/edit accounts, correct or cancel orders, void payments" },
+  { perm: "purchase.view", label: "Bulk purchases: view", hint: "Raw stock, purchase history and reports" },
+  { perm: "purchase.manage", label: "Bulk purchases: manage", hint: "Record, edit and return purchases; issue raw stock" },
+  { perm: "menu.manage", label: "Daily menu: manage", hint: "Add/remove quick-menu products, mark sold out for today" },
 ];
 const ADJUSTABLE_SET = new Set<Permission>(ADJUSTABLE.map((a) => a.perm));
 
