@@ -632,7 +632,7 @@ export function Till({
           >
             <span className="flex items-center gap-2">
               <span className="grid min-w-7 place-items-center rounded-full bg-white/20 px-1.5 text-sm tabular-nums">{itemCount}</span>{" "}
-              <span>item(s) · View bill</span>
+              <span>item(s) · {orderMode ? "View order" : "View bill"}</span>
             </span>
             <span className="text-lg tabular-nums">{formatRs(totals.grandTotal)} →</span>
           </button>
@@ -645,10 +645,10 @@ export function Till({
         className={`${mobileCart ? "fixed inset-0 z-40 flex" : "hidden"} flex-col bg-white pb-safe lg:static lg:pb-0 lg:z-auto lg:flex lg:min-h-0 lg:border-s lg:border-line`}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="font-bold text-navy-900">Bill · {itemCount} item(s)</h2>
+          <h2 className="font-bold text-navy-900">{orderMode ? "Order" : "Bill"} · {itemCount} item(s)</h2>
           <div className="flex items-center gap-2">
             {lines.length > 0 && (
-              <button type="button" onClick={() => confirm("Clear this bill?") && newBill()} className="text-sm font-semibold text-brand-red hover:underline">
+              <button type="button" onClick={() => confirm(orderMode ? "Clear this order?" : "Clear this bill?") && newBill()} className="text-sm font-semibold text-brand-red hover:underline">
                 Clear
               </button>
             )}

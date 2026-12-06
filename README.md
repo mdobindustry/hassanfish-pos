@@ -13,6 +13,7 @@ Independent of the public website: own code, database, logins and deployment.
 - Branch stock (assign, automatic deduction, cancel/return, reports): `POS_USER_GUIDE.md` → *Branch stock*.
 - Delivery fare (COD vs paid in advance) and Reports & analytics (print / PDF): `POS_USER_GUIDE.md`.
 - Admin invoice / delivery-order editing (stock sync, edit history) and Data & backup (safe deletion): `POS_USER_GUIDE.md`.
+- Roles (Admin, Branch Manager, Cashier, Order Taker, Auditor), per-user permissions, order taker → cashier flow, and Hotel & Restaurant Accounts (ledger, payments, statements, reports): `POS_USER_GUIDE.md`.
 
 ## Local development
 ```bash
@@ -34,4 +35,6 @@ E2E_DATABASE_URL=… node tests/e2e/inventory.mjs # branch stock
 E2E_DATABASE_URL=… node tests/e2e/reports.mjs   # reports & analytics
 E2E_DATABASE_URL=… node tests/e2e/final.mjs     # invoice editing + data management
 E2E_DATABASE_URL=… node tests/e2e/apps.mjs      # Download App page + app files
+E2E_DATABASE_URL=… node tests/e2e/roles-accounts.mjs # roles, order taker → cashier, hotel accounts
+E2E_DATABASE_URL=… node tests/e2e/screens.mjs   # every screen at phone / landscape / tablet / desktop
 ```

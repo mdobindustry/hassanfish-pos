@@ -212,7 +212,9 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 /** Where each role starts after signing in. */
 export function homePath(actor: Actor, hasBranch: boolean): string {
-  const tillFirst = actor.role === "CASHIER" || actor.role === "ORDER_TAKER" || !has(actor, "admin.view");
-  if (!tillFirst) return "/admin";
+  // Auditors (and anyone who can neither sell nor take orders) work in the dashboard; everyone else
+  // starts at the till, after choosing a branch. Cashiers and order takers never land on the admin.
+  const tillUser = has(actor, "pos.sell") || has(actor, "order.take");
+  if (actor.role === "AUDITOR" || (!tillUser && has(actor, "admin.view"))) return "/admin";
   return hasBranch ? "/pos" : "/branch";
 }

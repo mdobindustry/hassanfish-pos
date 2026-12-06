@@ -14,7 +14,7 @@ import type { LedgerOrder, LedgerPayment } from "./ledger-calc";
 type Tx = Prisma.TransactionClient;
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
-const opt = (max: number) => z.string().trim().max(max).transform((v) => v || null);
+const opt = (max: number) => z.string().trim().max(max).optional().transform((v) => v || null);
 const phone = z
   .string()
   .trim()

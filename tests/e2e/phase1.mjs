@@ -119,7 +119,7 @@ await step("manager sees only own-branch users and cannot open others or branch 
   ok(p.url().endsWith("/denied"), "branches");
   await p.goto(`${BASE}/admin/users/new`);
   const roles = await p.locator("#role option").allInnerTexts();
-  ok(roles.length === 1 && roles[0] === "Cashier", roles.join(","));
+  ok(roles.join(",") === "Cashier,Order Taker", roles.join(","));
   const branches = await p.locator("input[name=branchIds]").count();
   ok(branches === 1, `branches offered ${branches}`);
 });

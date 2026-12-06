@@ -19,10 +19,10 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
 const sql = async (q, p = []) => { const c = new pg.Client({ connectionString: DBURL }); await c.connect(); const r = await c.query(q, p); await c.end(); return r.rows; };
 
 // ── seed ─────────────────────────────────────────────────────
-await sql(`TRUNCATE "User","Branch","AuditLog","RateLimitBucket","Setting","Category","Product","Sale","DeliveryOrder","StockTransfer","StockMovement","BranchStock" CASCADE`);
+await sql(`TRUNCATE "User","Branch","AuditLog","RateLimitBucket","Setting","Category","Product","Sale","DeliveryOrder","StockTransfer","StockMovement","BranchStock","OrderTicket","BusinessAccount","AccountOrder","AccountPayment" CASCADE`);
 const pw = await hash("Test-pass-123", { memoryCost: 19456, timeCost: 2, parallelism: 1 });
 await sql(`INSERT INTO "Branch"(id,code,name,city,address,phone,"updatedAt") VALUES ('b_lhr','LHR','Lahore Main','Lahore','Ghazi Road, Shaukat Town','+92 306 0652267',now()),('b_fsd','FSD','Faisalabad Susan Road','Faisalabad','Susan Road, Madina Town','+92 41 1234567',now())`);
-for (const [id, u, name, role, b] of [["u_owner", "owner", "Hassan Raza", "SUPER_ADMIN", null], ["u_ali", "ali", "Ali Ahmed", "CASHIER", "b_lhr"], ["u_sana", "sana", "Sana Khan", "BRANCH_MANAGER", "b_lhr"], ["u_bilal", "bilal", "Bilal Hussain", "CASHIER", "b_fsd"]]) {
+for (const [id, u, name, role, b] of [["u_owner", "owner", "Hassan Raza", "SUPER_ADMIN", null], ["u_ali", "ali", "Ali Ahmed", "CASHIER", "b_lhr"], ["u_sana", "sana", "Sana Khan", "BRANCH_MANAGER", "b_lhr"], ["u_bilal", "bilal", "Bilal Hussain", "CASHIER", "b_fsd"], ["u_waqas", "waqas", "Waqas Ahmed", "ORDER_TAKER", "b_lhr"]]) {
   await sql(`INSERT INTO "User"(id,username,name,"passwordHash",role,"updatedAt") VALUES ($1,$2,$3,$4,$5,now())`, [id, u, name, pw, role]);
   if (b) await sql(`INSERT INTO "UserBranch"("userId","branchId") VALUES ($1,$2)`, [id, b]);
 }
@@ -95,8 +95,15 @@ const saleId = (await sql(`SELECT id FROM "Sale" ORDER BY "createdAt" LIMIT 1`))
 const orderId = (await sql(`SELECT id FROM "DeliveryOrder" LIMIT 1`))[0].id;
 const transferId = (await sql(`SELECT id FROM "StockTransfer" LIMIT 1`))[0]?.id;
 
-const ADMIN = ["/admin", "/admin/sales", `/sales/${saleId}`, `/admin/sales/${saleId}/edit`, "/admin/deliveries", `/deliveries/${orderId}`, `/admin/deliveries/${orderId}/edit`, "/admin/products", "/admin/products/new", "/admin/products/p_rahu", "/admin/categories", "/admin/prices", "/admin/reports", "/admin/stock", "/admin/stock/assign", "/admin/stock/adjust", "/admin/stock/history", "/admin/branches", "/admin/branches/b_lhr", "/admin/users", "/admin/users/new", "/admin/settings", "/admin/audit", "/admin/data", "/download", "/account/password"];
-const TILL = ["/pos", "/pos#bill", "/pos#deliver", "/deliveries", "/sales", "/stock", "/stock/history", "/pos/printer", ...(transferId ? [`/transfers/${transferId}`] : [])];
+// A hotel account with a delivered order, a payment and an open order-taker ticket.
+await sql(`INSERT INTO "BusinessAccount"(id,name,kind,"contactName",phone,whatsapp,address,location,"mapsUrl","openedOn","openingBalance","branchId","createdById","updatedAt") VALUES ('a_pc','Pearl Continental Kitchen','HOTEL','Chef Imran','0300-1112223','0300-1112223','Shahrah-e-Quaid-e-Azam','Mall Road, Lahore','https://maps.app.goo.gl/x','2026-11-01',5000,'b_lhr','u_owner',now())`);
+await sql(`INSERT INTO "AccountOrder"(id,"idempotencyKey","accountId","branchId","orderDate",status,subtotal,"extraCharges","extraNote",total,"createdById","fulfilledAt","fulfilledById","updatedAt") VALUES ('ao1','k-ao1','a_pc','b_lhr','2026-12-01','FULFILLED',10575,300,'Delivery',10875,'u_owner',now(),'u_owner',now())`);
+await sql(`INSERT INTO "AccountOrderItem"(id,"orderId","productId","productName","categoryName",unit,quantity,"unitPrice","lineTotal","sortOrder") VALUES ('ai1','ao1','p_rahu','Rahu Fish','Fresh Fish','KG',12.5,750,9375,0),('ai2','ao1','p_nug','Chicken Nuggets',NULL,'PACKET',3,400,1200,1)`);
+await sql(`INSERT INTO "AccountPayment"(id,"idempotencyKey","accountId",amount,method,"paidOn",reference,"receivedById") VALUES ('ap1','k-ap1','a_pc',6000,'BANK_TRANSFER','2026-12-03','IBFT-1','u_owner')`);
+await sql(`INSERT INTO "OrderTicket"(id,"idempotencyKey","branchId","createdById",kind,status,"customerName",lines,"itemCount","estimatedTotal","updatedAt") VALUES ('t1','k-t1','b_lhr','u_waqas','IN_STORE','OPEN','Table 4','[{"productId":"p_nug","variantId":null,"quantity":"2","openPrice":null,"name":"Chicken Nuggets","unitLabel":"pkt","price":"450"}]',1,900,now())`);
+
+const ADMIN = ["/admin", "/admin/sales", `/sales/${saleId}`, `/admin/sales/${saleId}/edit`, "/admin/deliveries", `/deliveries/${orderId}`, `/admin/deliveries/${orderId}/edit`, "/admin/products", "/admin/products/new", "/admin/products/p_rahu", "/admin/categories", "/admin/prices", "/admin/reports", "/admin/stock", "/admin/stock/assign", "/admin/stock/adjust", "/admin/stock/history", "/admin/branches", "/admin/branches/b_lhr", "/admin/users", "/admin/users/new", "/admin/settings", "/admin/audit", "/admin/data", "/admin/accounts", "/admin/accounts/new", "/admin/accounts/a_pc", "/admin/accounts/a_pc?tab=orders", "/admin/accounts/a_pc?tab=payments", "/admin/accounts/a_pc?tab=products", "/admin/accounts/a_pc/edit", "/admin/accounts/a_pc/orders/new", "/admin/accounts/a_pc/orders/ao1", "/admin/accounts/a_pc/orders/ao1/edit", "/admin/accounts/a_pc/payments/new", "/admin/accounts/a_pc/statement", "/admin/accounts/a_pc/statement?view=outstanding", "/admin/accounts/reports", "/admin/accounts/reports?view=products", "/download", "/account/password"];
+const TILL = ["/pos", "/pos#bill", "/pos#deliver", "/deliveries", "/sales", "/stock", "/stock/history", "/pos/printer", "/orders", ...(transferId ? [`/transfers/${transferId}`] : [])];
 
 /** Elements whose right edge sticks out past the viewport (ignoring things inside scroll containers). */
 const overflowCheck = (p, W) =>
@@ -114,7 +121,7 @@ const overflowCheck = (p, W) =>
 
 for (const [size, opts] of Object.entries(SIZES)) {
   if (ONLY && !ONLY.split(",").includes(size)) continue;
-  for (const [who, list] of [["owner", ADMIN], ["ali", TILL], ["anon", ["/login", "/download"]]]) {
+  for (const [who, list] of [["owner", ADMIN], ["ali", TILL], ["waqas", ["/pos", "/pos#bill", "/orders"]], ["anon", ["/login", "/download"]]]) {
     const ctx = await b.newContext(opts);
     await stub(ctx);
     const p = await ctx.newPage();
