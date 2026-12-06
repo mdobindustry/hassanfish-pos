@@ -162,7 +162,7 @@ for (const [size, opts] of Object.entries(SIZES)) {
         await menu.waitFor();
         await p.waitForTimeout(400); // slide-in animation
         const links = await menu.locator("nav a").count();
-        ok(links >= (who === "owner" ? 17 : 6), `menu shows only ${links} links`);
+        ok(links >= (who === "owner" ? 19 : who === "waqas" ? 3 : 6), `menu shows only ${links} links`); // order takers get a short menu by design
         const box = await menu.boundingBox();
         ok(box && box.x >= 0 && box.x + box.width <= opts.viewport.width + 1, "menu is off screen");
         await menu.getByRole("button", { name: "Sign out" }).waitFor();
