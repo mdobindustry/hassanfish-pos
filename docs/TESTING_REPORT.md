@@ -576,3 +576,16 @@ Printing was verified with print recorders and a simulated serial port. **No phy
 - real devices;
 - real printers;
 - the live database.
+
+## Phone fixes: pop-ups and list cards (7 Dec 2026, branch `fix/mobile-popups`)
+- **"Receipt printer…" pop-up** (Reports & analytics, Bulk purchase report) went off the left edge of the phone. It now opens inside the page at full width on phones. On wider screens it opens towards the side that has room.
+- **List cards on phones:** cells with several lines (customer name / phone / address, order number / date) were squeezed side by side and broke words ("Ayesh a Khan"). Each line now gets its own row.
+- **Screens suite strengthened:**
+  - checks the left edge as well as the right;
+  - opens every pop-up / fold-out panel before checking;
+  - covers 16 more pages (Menu management, all Bulk purchase pages, user details, product import, new branch, new delivery order, rider location, All products tab, denied page).
+  - Shown to catch the original bug: the old pop-up measured −126 px on a 360 px phone.
+- **Results:**
+  - Screens suite: 302 checks pass.
+  - Full regression: all 13 Playwright suites pass.
+  - Vitest: 134 / 134.

@@ -39,6 +39,8 @@ function SummaryPaper({ s, mm }: { s: ReceiptSummary; mm: 58 | 80 }) {
 /** Print the full report (A4 / any printer), save it as PDF, or print a short summary on the receipt printer. */
 export function ReportActions({ summary }: { summary: ReceiptSummary }) {
   const [pdfHint, setPdfHint] = useState(false);
+  // The pop-up opens towards the side with room, so it is never cut off by the screen edge.
+  const [alignEnd, setAlignEnd] = useState(false);
   const b = "inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold";
   return (
     <div className="flex flex-wrap items-start gap-2 print:hidden">
@@ -58,9 +60,16 @@ export function ReportActions({ summary }: { summary: ReceiptSummary }) {
       >
         Save as PDF
       </button>
-      <details className="relative">
-        <summary className={`${b} cursor-pointer list-none border border-line bg-white text-navy-900 hover:border-navy-700`}>Receipt printer…</summary>
-        <div className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-line bg-white p-3 shadow-xl">
+      {/* Phones: the panel opens in the page at full width; wider screens: a small pop-up under the button. */}
+      <details
+        className="relative open:basis-full sm:open:basis-auto"
+        data-testid="receipt-printer"
+        onToggle={(e) => setAlignEnd(e.currentTarget.getBoundingClientRect().left + 288 > window.innerWidth - 8)}
+      >
+        <summary
+          onClick={(e) => setAlignEnd(e.currentTarget.getBoundingClientRect().left + 288 > window.innerWidth - 8)}
+          className={`${b} cursor-pointer list-none border border-line bg-white text-navy-900 hover:border-navy-700`}>Receipt printer…</summary>
+        <div className={`mt-2 w-full rounded-xl border border-line bg-white p-3 shadow-xl sm:absolute sm:z-20 sm:w-72 ${alignEnd ? "sm:end-0" : "sm:start-0"}`}>
           <p className="mb-2 text-xs text-muted">Prints the financial summary on the till&apos;s thermal printer (58/80 mm).</p>
           <PrintButtons label="Print summary" node={(mm) => <SummaryPaper s={summary} mm={mm} />} bytes={(w, cut) => escpos(summaryLines(summary, w), { cut })} />
         </div>

@@ -167,6 +167,19 @@
   table.rtable > tfoot > tr > :first-child {
     border-top: 0 !important;
   }
+  /* A cell with several lines (name / phone / address, number / date …): each line gets its own row
+     instead of being squeezed side by side (which broke words like "Ayesh a"). */
+  table.rtable > tbody > tr > td,
+  table.rtable > tfoot > tr > td {
+    flex-wrap: wrap;
+  }
+  table.rtable > tbody > tr > td > .block:not(:only-child),
+  table.rtable > tfoot > tr > td > .block:not(:only-child) {
+    flex-basis: 100%;
+  }
+  table.rtable > tbody > tr > td:not(:first-child) > .block:not(:only-child) {
+    margin-inline-start: auto;
+  }
   table.rtable td[data-label]::before,
   table.rtable th[data-label]::before {
     content: attr(data-label);
