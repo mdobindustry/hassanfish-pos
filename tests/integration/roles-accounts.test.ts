@@ -5,6 +5,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import { checkout } from "@/features/billing/checkout";
 import { assignStock } from "@/features/inventory/service";
 import { cancelTicket, createTicket, myTickets, openTickets } from "@/features/orders/service";
+import { createDeliveryOrder } from "@/features/delivery/service";
 import { balances, cancelOrder, createAccountOrder, editOrder, fulfilOrder, recordPayment, saveAccount, voidPayment, accountsReport } from "@/features/accounts/service";
 import type { Actor } from "@/lib/permissions";
 
@@ -23,7 +24,8 @@ beforeAll(async () => {
   admin = { id: await mk("owner", "SUPER_ADMIN"), role: "SUPER_ADMIN", branchIds: [] };
   manager = { id: await mk("sana", "BRANCH_MANAGER", ids.lhr), role: "BRANCH_MANAGER", branchIds: [ids.lhr] };
   cashier = { id: await mk("ali", "CASHIER", ids.lhr), role: "CASHIER", branchIds: [ids.lhr] };
-  taker = { id: await mk("waiter", "ORDER_TAKER", ids.lhr), role: "ORDER_TAKER", branchIds: [ids.lhr] };
+  // Ticket-only order taker (billing revoked): orders go to the cashier.
+  taker = { id: await mk("waiter", "ORDER_TAKER", ids.lhr), role: "ORDER_TAKER", branchIds: [ids.lhr], revokes: ["pos.sell"] };
   other = { id: await mk("bilal", "BRANCH_MANAGER", ids.fsd), role: "BRANCH_MANAGER", branchIds: [ids.fsd] };
   const cat = (await db.category.create({ data: { name: "Fresh Fish" } })).id;
   ids.fish = (await db.product.create({ data: { code: "RAHU", name: "Rahu Fish", unit: "KG", price: "800", allowDecimal: true, categoryId: cat } })).id;
@@ -52,13 +54,13 @@ describe("order taker → cashier tickets", () => {
     expect((await myTickets(taker, ids.lhr)).length).toBe(1);
   });
 
-  it("order takers cannot bill, and cannot send orders for another branch; delivery needs customer details", async () => {
+  it("ticket-only order takers cannot bill, and cannot send orders for another branch; delivery needs a phone number", async () => {
     const r = await checkout(taker, ids.lhr, { idempotencyKey: randomUUID(), lines: [line(ids.nug, "1")], discount: null, payments: [{ method: "CASH", amount: "450" }] });
     expect(r.ok).toBe(false);
     expect((await createTicket(taker, ids.fsd, { idempotencyKey: randomUUID(), kind: "IN_STORE", lines: [line(ids.nug, "1")] })).ok).toBe(false);
     const d = await createTicket(taker, ids.lhr, { idempotencyKey: randomUUID(), kind: "DELIVERY", lines: [line(ids.nug, "1")] });
     expect(d.ok).toBe(false);
-    if (!d.ok) expect(Object.keys(d.fieldErrors ?? {})).toEqual(expect.arrayContaining(["customerName", "customerPhone", "address"]));
+    if (!d.ok) expect(Object.keys(d.fieldErrors ?? {})).toEqual(["customerPhone"]);
   });
 
   it("the cashier bills the ticket once: stock moves with the sale, a second bill of the same ticket is refused", async () => {
@@ -210,5 +212,54 @@ describe("hotel & restaurant accounts", () => {
     expect(shalimar.paid).toBe("8000.00");
     expect(shalimar.closing).toBe("5700.00");
     expect(r.products.find((p) => p.productId === ids.fish)?._sum.quantity?.toString()).toBe("5"); // only the 5 Dec order is in range
+  });
+});
+
+describe("one-screen order taker: take the order, record payment, save & print", () => {
+  let desk: Actor;
+  const delivery = (customer: Record<string, unknown>, key = randomUUID()) => ({
+    idempotencyKey: key,
+    lines: [line(ids.fish, "3.125")], // 3.125 kg × 800 = Rs 2,500
+    discount: null,
+    customer: { customerPhone: "0300 1234567", service: "BYKEA", ...customer },
+  });
+  beforeAll(async () => {
+    desk = { id: (await db.user.create({ data: { username: "desk", name: "Desk", role: "ORDER_TAKER", passwordHash: "x", branches: { create: [{ branchId: ids.lhr }] } } })).id, role: "ORDER_TAKER", branchIds: [ids.lhr] };
+  });
+
+  it("COD phone order: Rs 2,500 + fare 200 → rider collects Rs 2,700; unpaid; stock deducted once", async () => {
+    const before = Number(await stock(ids.lhr, ids.fish));
+    const key = randomUUID();
+    const r = await createDeliveryOrder(desk, ids.lhr, delivery({ paymentMethod: "CASH", paymentStatus: "COLLECT", deliveryFare: "200" }, key));
+    if (!r.ok) throw new Error(r.error);
+    expect([r.order.grandTotal, r.order.deliveryFare, r.order.collectAmount]).toEqual(["2500.00", "200.00", "2700.00"]);
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id } });
+    expect(row).toMatchObject({ cashOnDelivery: true, paymentStatus: "COLLECT", paidAt: null, customerName: "", address: "" });
+    expect(Number(await stock(ids.lhr, ids.fish))).toBeCloseTo(before - 3.125, 3);
+    // Pressing Save & Print again (same order key) returns the same order — no second order, no second stock deduction
+    const again = await createDeliveryOrder(desk, ids.lhr, delivery({ paymentMethod: "CASH", paymentStatus: "COLLECT", deliveryFare: "200" }, key));
+    expect(again.ok && again.order.duplicate && again.order.id === r.order.id).toBe(true);
+    expect(await db.deliveryOrder.count({ where: { idempotencyKey: key } })).toBe(1);
+    expect(await db.stockMovement.count({ where: { deliveryOrderId: r.order.id } })).toBe(1);
+    expect(Number(await stock(ids.lhr, ids.fish))).toBeCloseTo(before - 3.125, 3);
+  });
+
+  it("advance paid by bank transfer (WhatsApp order with map link): products already paid → rider collects the fare only, Rs 200", async () => {
+    const r = await createDeliveryOrder(desk, ids.lhr, delivery({ customerName: "Ayesha", paymentMethod: "BANK_TRANSFER", paymentStatus: "PAID", deliveryFare: "200", locationUrl: "https://maps.app.goo.gl/AyeshaHome123", service: "INDRIVE" }));
+    if (!r.ok) throw new Error(r.error);
+    expect([r.order.grandTotal, r.order.collectAmount]).toEqual(["2500.00", "200.00"]);
+    const row = await db.deliveryOrder.findUniqueOrThrow({ where: { id: r.order.id } });
+    expect(row).toMatchObject({ cashOnDelivery: false, paymentMethod: "BANK_TRANSFER", paymentStatus: "PAID", locationUrl: "https://maps.app.goo.gl/AyeshaHome123", address: "" });
+    expect(row.paidAt).not.toBeNull();
+  });
+
+  it("in-store order: the order taker bills it directly (no cashier login); retry does not bill twice", async () => {
+    const before = Number(await stock(ids.lhr, ids.nug));
+    const bill = { idempotencyKey: randomUUID(), lines: [line(ids.nug, "2")], discount: null, payments: [{ method: "EASYPAISA" as const, amount: "900" }] };
+    const [a, b] = await Promise.all([checkout(desk, ids.lhr, bill), checkout(desk, ids.lhr, bill)]);
+    expect(a.ok && b.ok).toBe(true);
+    expect(await db.sale.count({ where: { idempotencyKey: bill.idempotencyKey } })).toBe(1);
+    expect(await db.payment.count({ where: { sale: { idempotencyKey: bill.idempotencyKey } } })).toBe(1);
+    expect(Number(await stock(ids.lhr, ids.nug))).toBe(before - 2);
   });
 });

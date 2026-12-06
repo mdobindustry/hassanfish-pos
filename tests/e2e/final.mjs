@@ -69,7 +69,7 @@ await step("cashier: in-store sale (5 packets) and a COD delivery order; cashier
   await ready(till);
   for (let i = 0; i < 5; i++) await till.click("button:has-text('Chicken Nuggets')");
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Sale saved");
   await till.click("a:has-text('View bill')");
   await till.waitForSelector("text=LHR-000001");
@@ -85,13 +85,12 @@ await step("cashier: in-store sale (5 packets) and a COD delivery order; cashier
   const dlg = till.locator("[role=dialog]");
   await dlg.getByLabel("Customer name").fill("Ayesha Khan");
   await dlg.getByLabel("Customer phone").fill("0300 1234567");
-  await dlg.getByLabel("Delivery address").fill("House 12, Street 4, Model Town, Lahore");
+  await dlg.getByLabel("Address").fill("House 12, Street 4, Model Town, Lahore");
   await dlg.locator("[role=radio]:has-text('Bykea')").click();
-  await dlg.locator("[role=radio]:has-text('Cash on delivery')").click();
+  await dlg.locator("[role=radio]:has-text('Cash on delivery (COD)')").click();
   await dlg.getByLabel(/^Delivery fare/).fill("200");
-  await till.click("button:has-text('Next: review')");
-  await till.click("button:has-text('Confirm & print slip')");
-  await till.waitForSelector("text=Delivery order saved");
+  await till.click("button:has-text('Save & Print Order')");
+  await till.waitForSelector("text=Order saved · slip sent to print");
   orderId = (await sql(`SELECT id FROM "DeliveryOrder"`))[0].id;
   ok((await n("p_nug")) === "93.000", "delivery deducted");
   await till.goto(`${BASE}/deliveries/${orderId}`);
@@ -168,7 +167,7 @@ await step("data page: counts, backup download (no password hashes), delete one 
   await ready(till);
   await till.click("button:has-text('Chicken Nuggets')");
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Sale saved");
   const stockBefore = await n("p_nug");
 

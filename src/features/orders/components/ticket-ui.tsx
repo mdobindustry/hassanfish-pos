@@ -130,7 +130,7 @@ export function SendDialog({
           ))}
         </div>
         <label className="block text-sm font-semibold">
-          Customer name{k === "IN_STORE" && <span className="font-normal text-muted"> (optional)</span>}
+          Customer name <span className="font-normal text-muted">(optional)</span>
           <input value={c.customerName} onChange={set("customerName")} aria-invalid={!!errors.customerName} className={f} autoComplete="off" />
           {errors.customerName && <span className="text-xs text-brand-red">{errors.customerName}</span>}
         </label>
@@ -141,7 +141,7 @@ export function SendDialog({
         </label>
         {k === "DELIVERY" && (
           <label className="block text-sm font-semibold">
-            Delivery address
+            Delivery address <span className="font-normal text-muted">(optional)</span>
             <textarea value={c.address} onChange={set("address")} rows={2} aria-invalid={!!errors.address} className={`${f} h-auto py-2`} />
             {errors.address && <span className="text-xs text-brand-red">{errors.address}</span>}
           </label>

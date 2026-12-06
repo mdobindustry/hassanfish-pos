@@ -55,8 +55,8 @@ export function DeliveryTable({ rows, showBranch }: { rows: Row[]; showBranch: b
             <span className="block text-xs text-muted">{dateTime.format(o.createdAt)}</span>
           </td>
           <td className={td}>
-            <span className="font-semibold">{o.customerName}</span>
-            <span className="block text-xs text-muted">{o.customerPhone}</span>
+            {o.customerName && <span className="block font-semibold">{o.customerName}</span>}
+            <span className={o.customerName ? "block text-xs text-muted" : "block font-semibold"}>{o.customerPhone}</span>
             <span className="block max-w-[16rem] truncate text-xs text-muted">{o.address}</span>
           </td>
           <td className={td}>

@@ -149,10 +149,10 @@ export function slipPayRows(s: SlipData): SlipPayRow[] {
   const cod = s.cod ?? s.paymentStatus === "COLLECT";
   const fare = s.deliveryFare ?? "0";
   const collect = s.collect ?? (cod ? s.total : fare);
-  const statusText = s.paymentStatus === "PAID" ? (cod ? "PAID (cash received)" : "PAID") : "UNPAID";
+  const statusText = s.paymentStatus === "PAID" ? (cod ? "PAID (cash received)" : "PAID") : cod ? "COD - UNPAID" : "UNPAID";
   if (cod) {
     return [
-      { l: "Product amount", r: s.total },
+      { l: "Product total", r: s.total },
       { l: "Delivery fare", r: fare },
       { l: "TOTAL TO COLLECT Rs", r: collect, bold: true },
       { l: "Payment: Cash on Delivery" },
@@ -161,7 +161,7 @@ export function slipPayRows(s: SlipData): SlipPayRow[] {
     ];
   }
   const rows: SlipPayRow[] = [
-    { l: "Product amount", r: s.total },
+    { l: "Product total", r: s.total },
     { l: s.paymentStatus === "PAID" ? "(ALREADY PAID)" : "(to be settled later)", center: true, bold: true },
     { l: `Payment: ${s.paymentMethod}` },
     { l: `Status: ${statusText}`, bold: true },
@@ -198,10 +198,10 @@ export function slipLines(s: SlipData, w: Width): Line[] {
   }
   L.push(rule);
   L.push({ text: "DELIVER TO", bold: true });
-  for (const x of wrap(s.customerName, w)) L.push({ text: x, bold: true });
-  L.push({ text: `Phone: ${s.customerPhone}` });
+  if (s.customerName) for (const x of wrap(s.customerName, w)) L.push({ text: x, bold: true });
+  L.push({ text: `Phone: ${s.customerPhone}`, bold: !s.customerName });
   if (s.receiverPhone) L.push({ text: `Receiver: ${s.receiverPhone}` });
-  for (const x of wrap(s.address, w)) L.push({ text: x });
+  if (s.address) for (const x of wrap(s.address, w)) L.push({ text: x });
   if (s.locationUrl) {
     L.push({ text: "Location (scan):" });
     L.push({ text: "", qr: s.locationUrl, center: true });

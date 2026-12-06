@@ -14,7 +14,9 @@ export async function getPrintInfo(branchId: string, cashierName: string): Promi
     branchCode: branch.code,
     branchAddress: branch.address,
     branchPhone: branch.phone,
-    pickupLocationUrl: branch.pickupLocationUrl,
+    // Admin Settings → Delivery pickup location; falls back to the branch's own details.
+    pickupAddress: settings.pickupAddress || [branch.name, branch.address].filter(Boolean).join(", "),
+    pickupLocationUrl: settings.pickupLocationUrl || branch.pickupLocationUrl,
     cashierName,
   };
 }

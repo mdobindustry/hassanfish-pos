@@ -70,7 +70,7 @@ const login = async (p, u) => {
     await t.fill("[role=dialog] input", "1.5");
     await t.click("[role=dialog] button[type=submit]");
     await t.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-    await t.click("button:has-text('Confirm & print bill')");
+    await t.click("button:has-text('Save & Print')");
     await t.waitForSelector("text=Sale saved");
   }
   await t.goto(`${BASE}/pos`);
@@ -80,15 +80,15 @@ const login = async (p, u) => {
   const dlg = t.locator("[role=dialog]");
   await dlg.getByLabel("Customer name").fill("Ayesha Khan");
   await dlg.getByLabel("Customer phone").fill("0300 1234567");
-  await dlg.getByLabel("Delivery address").fill("House 12, Street 4, Model Town Extension, Lahore");
+  await dlg.getByLabel("Address").fill("House 12, Street 4, Model Town Extension, Lahore");
   await dlg.locator("[role=radio]:has-text('Bykea')").click();
+  await dlg.locator("summary:has-text('Rider')").click();
   await dlg.getByLabel(/^Rider name/).fill("Imran");
   await dlg.getByLabel("Rider phone").fill("0333 1112223");
-  await dlg.locator("[role=radio]:has-text('Cash on delivery')").click();
+  await dlg.locator("[role=radio]:has-text('Cash on delivery (COD)')").click();
   await dlg.getByLabel(/^Delivery fare/).fill("200");
-  await t.click("button:has-text('Next: review')");
-  await t.click("button:has-text('Confirm & print slip')");
-  await t.waitForSelector("text=Delivery order saved");
+  await t.click("button:has-text('Save & Print Order')");
+  await t.waitForSelector("text=Order saved · slip sent to print");
   await ctx.close();
 }
 const saleId = (await sql(`SELECT id FROM "Sale" ORDER BY "createdAt" LIMIT 1`))[0].id;

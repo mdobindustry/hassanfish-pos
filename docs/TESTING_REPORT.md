@@ -433,3 +433,60 @@ Printing was verified with print recorders and a simulated serial port. **No phy
 **Not tested here**
 - Printing on a physical thermal printer or real phone. Printing is checked through the browser print path.
 - The production database. It is not reachable from the build container; Vercel applies the additive migration on deploy.
+
+## Simple order workflow: one screen, Save & Print, Reprint (6 Dec 2026)
+
+**What changed**
+- **One screen for the order taker.**
+  - The Order Taker role now bills and delivers directly. Its defaults are billing & payments, delivery orders, reprint, and own bills.
+  - There is no separate cashier login and no second print step.
+  - Unticking *Billing & payments* for a person brings back the old "send order to cashier" ticket mode.
+- **Delivery form is one short step; the review step is removed.**
+  - Required: customer phone and the payment choice.
+  - Payment choices: Cash received, Bank transfer received, EasyPaisa / JazzCash received, or Cash on delivery (COD).
+  - Service defaults to Bykea. Fare can be left empty (counts as 0).
+  - Optional: name, address, Google Maps link, and a collapsible *Rider & extra details* (rider name and phone, bike number, receiver phone, note).
+- **Save & Print Order** saves and prints in one click.
+  - The same order key is reused on every retry, so a second press or a network retry returns the same order: no new order, no second stock deduction.
+  - The next screen has **Reprint slip**.
+  - The in-store bill buttons are now **Save & Print** and **Reprint bill**.
+- **Shop pickup location in Admin → Settings.**
+  - Stored in the existing settings record, so there is no database migration.
+  - Printed on every slip.
+  - Falls back to the branch name, address and branch link.
+- **Slip**
+  - Name, address and map QR are printed only when given.
+  - COD status reads **COD - UNPAID**.
+  - "Product total" is shown, and the boxed amount to collect reads **COLLECT Rs 2,700** (COD) or **COLLECT ONLY Rs 200** (paid in advance).
+- Name and address are no longer required on order-taker delivery tickets either.
+
+**Tests**
+- Unit:
+  - Order-taker permissions: one-screen defaults, ticket-only mode by revoking.
+  - Slip payment rows.
+  - A phone-only slip has no empty name or address lines.
+- Integration (real Postgres):
+  - A phone-only delivery is saved.
+  - **COD Rs 2,500 + 200 → collect Rs 2,700, unpaid.**
+  - **Bank transfer paid → collect Rs 200, paid.**
+  - Pressing Save again returns the same order with one stock movement.
+  - The order taker bills an in-store sale directly; concurrent retries give one sale and one payment.
+- **New browser test `tests/e2e/simple-flow.mjs`: 9/9 steps pass.**
+  1. The admin saves the pickup location in Settings; a `javascript:` link is refused.
+  2. The order taker sees Print bill / Deliver order, with no send-to-cashier step.
+  3. COD phone order: the slip has the pickup from Settings, "Status: COD - UNPAID" and "COLLECT Rs 2,700". Stock goes 100 → 97.5 kg.
+  4. Reprint twice: still one order, one stock movement, stock unchanged.
+  5. WhatsApp order paid by bank transfer with a map link and no address: "(ALREADY PAID)", "Payment: Bank transfer", "COLLECT ONLY Rs 200", QR present, 2,700 absent.
+  6. Phone-only delivery paid by JazzCash with no fare: "NOTHING TO COLLECT", no empty placeholders.
+  7. In-store sale paid by EasyPaisa: Save & Print, then Reprint bill. One sale, one payment of Rs 900, stock correct.
+  8. Records: the three delivery orders have the right method, status, total, fare and collect amount; 4 stock movements in total, none from reprints.
+  9. The tablet (820 px) and phone (390 px) delivery forms have no sideways scrolling, and Save & Print Order is reachable.
+- **Earlier suites updated for the new labels:** delivery, final, screens, roles-accounts, apps, inventory, phase2, pwa.
+  - roles-accounts now creates its ticket-only order taker by unticking Billing & payments.
+- Found and fixed while testing:
+  - The phone error was not shown when no payment was chosen yet.
+  - `/deliveries/new` (old link) could send a doubled redirect header on the first request after a build; it now renders per request.
+
+**Not tested here**
+- Physical thermal printers and real phones; printing is checked through the browser print path.
+- The production database (not reachable from the build container). No migration is needed for this change.

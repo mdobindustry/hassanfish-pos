@@ -108,10 +108,10 @@ await step("a sale at the till deducts automatically; the tile shows what is lef
   ok((await till.locator("button", { hasText: "Chicken Nuggets" }).innerText()).includes("100 pkt left"), "tile stock");
   for (let i = 0; i < 5; i++) await till.click("button:has-text('Chicken Nuggets')");
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Sale saved");
   ok((await n("b_lhr", "p_nug")) === "95.000", `after sale ${await n("b_lhr", "p_nug")}`);
-  await till.click("button:has-text('Print again')");
+  await till.click("button:has-text('Reprint bill')");
   await till.click("a:has-text('View bill')");
   await till.waitForSelector("text=LHR-000001");
   saleId = new URL(till.url()).pathname.split("/").pop();
@@ -167,7 +167,7 @@ await step("manager takes a partial return: stock back, refund recorded, cannot 
   await till.fill("[role=dialog] input", "2");
   await till.click("[role=dialog] button[type=submit]");
   await till.click("section[aria-label='Current bill'] button:has-text('Print bill')");
-  await till.click("button:has-text('Confirm & print bill')");
+  await till.click("button:has-text('Save & Print')");
   await till.waitForSelector("text=Sale saved");
   ok((await n("b_lhr", "p_fish")) === "48.000", "fish sold");
   const sid = (await sql(`SELECT id FROM "Sale" WHERE "receiptNo"='LHR-000002'`))[0].id;

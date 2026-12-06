@@ -32,6 +32,17 @@ export function SettingsForm({ values }: { values: Settings }) {
               </Field>
             </div>
           </Card>
+          <Card title="Delivery pickup location">
+            <p className="mb-3 text-sm text-muted">Printed automatically on every delivery slip so the rider knows where to collect the order.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Shop pickup address" htmlFor="pickupAddress" error={errors.pickupAddress} hint="Empty = branch name and address.">
+                <Textarea id="pickupAddress" name="pickupAddress" rows={2} defaultValue={values.pickupAddress} placeholder="Hassan Fish Store, shop no., market, area" />
+              </Field>
+              <Field label="Shop Google Maps link" htmlFor="pickupLocationUrl" error={errors.pickupLocationUrl} hint="Google Maps → Share → Copy link. Empty = the branch's own link.">
+                <Input id="pickupLocationUrl" name="pickupLocationUrl" type="url" inputMode="url" defaultValue={values.pickupLocationUrl} placeholder="https://maps.app.goo.gl/…" />
+              </Field>
+            </div>
+          </Card>
           <Card title="Totals & discounts">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Round the payable total" htmlFor="rounding" hint="Applied once to the grand total; the difference is printed on the receipt.">
